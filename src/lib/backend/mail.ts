@@ -161,12 +161,18 @@ function messageFor(payload: Record<string, string>): Outbound | null {
     return {
       lane: "welcome" as const,
       to: [payload.email],
-      subject: `You're on the list for ${event}`,
+      subject: "Your place on the Reverie & Ember waitlist",
       letter: {
-        heading: "You're on the list.",
-        paragraphs: ["We'll email you when tickets go on sale."],
-        button: { label: "View the evening", href: "https://www.timelessconsortium.com/" },
-        note: "You asked Timeless Consortium to write when there is news about the evening.",
+        preview: "Save March 20. We’ll be in touch when tickets go on sale.",
+        kicker: "A wedding and event showcase",
+        placeLine: "Beaumont Botanical Gardens · Beaumont, Texas",
+        heading: "An evening worth dressing for.",
+        paragraphs: [
+          "Thank you for joining the Reverie & Ember waitlist. Picture candlelit tables, florals worth a closer look, and the chance to meet the people behind the details. Come for ideas for a celebration of your own, or simply for a beautiful evening out in Beaumont.",
+          "We’ll email you when tickets go on sale. Until then, save the date.",
+        ],
+        button: { label: "Explore the Evening", href: "https://www.timelessconsortium.com/" },
+        note: "You’re receiving this email because you joined the Reverie & Ember waitlist.",
       },
       copy: {
         subject: `Ticket list: ${payload.email}`,

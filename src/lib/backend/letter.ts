@@ -7,6 +7,12 @@ export type Letter = {
   paragraphs: string[];
   button?: { label: string; href: string };
   note?: string;
+  /** Inbox preview line. Falls back to the first paragraph. */
+  preview?: string;
+  /** Optional line under the event name. Other letters keep the shared header. */
+  kicker?: string;
+  /** Optional single-line place. Other letters keep venue and city on two lines. */
+  placeLine?: string;
 };
 
 const serif = "'Cormorant Garamond', Palatino, 'Palatino Linotype', Georgia, serif";
@@ -26,7 +32,13 @@ function rich(value: string) {
 
 export function renderLetter(letter: Letter) {
   const logo = `${origin}${site.logo.src}`;
-  const preview = letter.paragraphs[0] || letter.heading;
+  const preview = letter.preview || letter.paragraphs[0] || letter.heading;
+  const kicker = letter.kicker
+    ? `<p style="margin:14px 0 0;font-family:${serif};font-size:20px;line-height:1.3;font-style:italic;font-weight:500;color:#f4ecdf;">${escapeHtml(letter.kicker)}</p>`
+    : "";
+  const place = letter.placeLine
+    ? escapeHtml(letter.placeLine)
+    : `${escapeHtml(event.venue)}<br>${escapeHtml(event.city)}`;
   const button =
     letter.button && /^https?:\/\//i.test(letter.button.href)
       ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 0;">
@@ -71,8 +83,9 @@ export function renderLetter(letter: Letter) {
             </a>
             <div style="width:56px;height:1px;background:#c4a15a;line-height:1px;font-size:1px;margin:22px auto 0;">&nbsp;</div>
             <p style="margin:18px 0 0;font-family:${serif};font-size:42px;line-height:0.95;font-weight:500;color:#f4ecdf;">${escapeHtml(event.name)}</p>
+            ${kicker}
             <p style="margin:16px 0 0;font-family:${sans};font-size:12px;letter-spacing:0.16em;text-transform:uppercase;color:#c4a15a;">${escapeHtml(event.dateLabel)}</p>
-            <p style="margin:10px 0 0;font-family:${sans};font-size:15px;line-height:1.45;color:#f4ecdf;">${escapeHtml(event.venue)}<br>${escapeHtml(event.city)}</p>
+            <p style="margin:10px 0 0;font-family:${sans};font-size:15px;line-height:1.45;color:#f4ecdf;">${place}</p>
             </div>
           </td>
         </tr>
@@ -104,9 +117,9 @@ export function renderLetter(letter: Letter) {
 
   const text = [
     event.name,
+    letter.kicker || "",
     event.dateLabel,
-    event.venue,
-    event.city,
+    ...(letter.placeLine ? [letter.placeLine] : [event.venue, event.city]),
     "",
     letter.heading,
     "",
