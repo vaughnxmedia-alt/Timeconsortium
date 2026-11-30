@@ -1,8 +1,9 @@
 export const prerender = false;
 
 import type { APIRoute } from "astro";
-import { saveSponsor, setNotice, validateSponsor } from "../../lib/vendor/server";
 import { getDeskEvent } from "../../lib/backend/events";
+import { caller, note, tooFast, waitMessage } from "../../lib/backend/limit";
+import { saveSponsor, setNotice, validateSponsor } from "../../lib/vendor/server";
 
 function wantsJson(request: Request) {
   return request.headers.get("accept")?.includes("application/json") ?? false;
@@ -15,7 +16,14 @@ function json(body: unknown, status: number) {
   });
 }
 
-export const POST: APIRoute = async ({ request, cookies, redirect }) => {
+export const POST: APIRoute = async ({ request, cookies, redirect, clientAddress }) => {
+  const ip = caller(request, () => clientAddress);
+  if (tooFast("sponsors", ip)) {
+    return wantsJson(request)
+      ? json({ saved: false, message: waitMessage }, 429)
+      : redirect("/partner-with-us?error=1#sponsor-request");
+  }
+  note("sponsors", ip);
   const form = await request.formData().catch(() => null);
   if (!form) return json({ saved: false, message: "The inquiry was not saved." }, 400);
   const parsed = validateSponsor(form);

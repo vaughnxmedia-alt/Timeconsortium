@@ -111,28 +111,6 @@ function messageFor(payload: Record<string, string>): Outbound | null {
       },
     };
   }
-  if (payload.type === "staff-invite" && payload.to && payload.email && payload.password) {
-    const name = payload.firstName?.trim();
-    const signIn = new URL(site.url);
-    signIn.searchParams.set("teams", "1");
-    signIn.searchParams.set("email", payload.email);
-    return {
-      lane: "office" as const,
-      to: [payload.to],
-      subject: "Your Timeless Consortium team access",
-      letter: {
-        heading: "Your team access.",
-        paragraphs: [
-          name ? `Hello ${name},` : "Hello,",
-          "Timeless Consortium created your Teams access. Sign in with this email and the password below. There is no public signup.",
-          `Email: ${payload.email}`,
-          `Password: ${payload.password}`,
-        ],
-        button: { label: "Sign in", href: signIn.toString() },
-        note: "This email contains your password. Keep it private.",
-      },
-    };
-  }
   if (payload.type === "staff-signin" && payload.to && payload.url) {
     return {
       lane: "office" as const,

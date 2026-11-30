@@ -502,27 +502,33 @@ export async function logoutStaff(cookies: CookieJar) {
   });
 }
 
+async function sendSignInLink(email: string, origin: string) {
+  const token = randomBytes(32).toString("base64url");
+  const prepared = await locked(async () => {
+    const desk = await readDesk();
+    const member = desk.members.find((item) => item.email === email && item.status === "active");
+    if (!member) return false;
+    desk.links.push({
+      id: randomBytes(8).toString("hex"),
+      memberId: member.id,
+      purpose: "login",
+      tokenHash: hashToken(token),
+      expiresAt: future(LOGIN_SECONDS),
+      usedAt: "",
+      createdAt: new Date().toISOString(),
+    });
+    await writeDesk(desk);
+    return true;
+  });
+  if (!prepared) return false;
+  return deliverLink({ email, purpose: "login", url: `${origin}/staff/enter?token=${token}` });
+}
+
 export async function requestStaffSignIn(email: string, origin: string) {
   const address = email.trim().toLowerCase();
   if (!emailOk(address)) return { ok: false as const, message: "Enter a valid email address." };
   try {
-    await locked(async () => {
-      const desk = await readDesk();
-      const member = desk.members.find((item) => item.email === address && item.status === "active");
-      if (!member) return;
-      const token = randomBytes(32).toString("base64url");
-      desk.links.push({
-        id: randomBytes(8).toString("hex"),
-        memberId: member.id,
-        purpose: "login",
-        tokenHash: hashToken(token),
-        expiresAt: future(LOGIN_SECONDS),
-        usedAt: "",
-        createdAt: new Date().toISOString(),
-      });
-      await writeDesk(desk);
-      await deliverLink({ email: member.email, purpose: "login", url: `${origin}/staff/enter?token=${token}` });
-    });
+    await sendSignInLink(address, origin);
   } catch (error) {
     console.error("Staff sign-in could not be prepared", error instanceof Error ? error.message : "");
   }
@@ -666,6 +672,7 @@ export async function listStaff() {
 export async function inviteStaff(
   actor: StaffViewer,
   input: { firstName: string; lastName: string; email: string; phone: string; password: string },
+  origin: string,
 ) {
   if (actor.role !== "owner") return { ok: false as const, message: "Only the owner can add a team member." };
   const firstName = input.firstName.trim();
@@ -709,17 +716,11 @@ export async function inviteStaff(
     return { ok: true as const };
   });
   if (!saved.ok) return saved;
-  const emailed = await sendBackendEmail({
-    type: "staff-invite",
-    to: address,
-    firstName,
-    email: address,
-    password: input.password,
-  });
+  const emailed = await sendSignInLink(address, origin);
   return { ok: true as const, emailed };
 }
 
-export async function resendStaffInvite(actor: StaffViewer, memberId: string, password: string) {
+export async function resendStaffInvite(actor: StaffViewer, memberId: string, password: string, origin: string) {
   if (actor.role !== "owner") return { ok: false as const, message: "Only the owner can send an invitation." };
   if (password.length < 10) return { ok: false as const, message: "Use a password of at least 10 characters." };
   const passwordHash = await hashPassword(password);
@@ -737,17 +738,10 @@ export async function resendStaffInvite(actor: StaffViewer, memberId: string, pa
     return {
       ok: true as const,
       email: member.email,
-      firstName: member.firstName || "",
     };
   });
   if (!saved.ok) return saved;
-  const emailed = await sendBackendEmail({
-    type: "staff-invite",
-    to: saved.email,
-    firstName: saved.firstName,
-    email: saved.email,
-    password,
-  });
+  const emailed = await sendSignInLink(saved.email, origin);
   return { ok: true as const, emailed };
 }
 

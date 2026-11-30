@@ -10,7 +10,7 @@ function text(form: FormData | null, name: string, max: number) {
     .slice(0, max);
 }
 
-export const POST: APIRoute = async ({ request, cookies, redirect }) => {
+export const POST: APIRoute = async ({ request, cookies, redirect, url }) => {
   const member = await isStaff(cookies);
   if (!member) return redirect("/staff");
   if (!member.passwordSet) return redirect("/staff/password");
@@ -22,7 +22,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
     return redirect("/staff/team");
   }
   if (intent === "resend") {
-    const result = await resendStaffInvite(member, text(form, "id", 40), text(form, "password", 200));
+    const result = await resendStaffInvite(member, text(form, "id", 40), text(form, "password", 200), url.origin);
     if (!result.ok) rememberError(cookies, result.message);
     else if (!result.emailed) {
       rememberError(cookies, "The invitation could not be sent from the office email.");
@@ -35,7 +35,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
     email: text(form, "email", 200).toLowerCase(),
     phone: text(form, "phone", 30),
     password: text(form, "password", 200),
-  });
+  }, url.origin);
   if (!result.ok) rememberError(cookies, result.message);
   else if (!result.emailed) {
     rememberError(cookies, "The account was created, but the invitation could not be sent from the office email.");

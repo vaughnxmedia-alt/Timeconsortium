@@ -1,6 +1,7 @@
 export const prerender = false;
 
 import type { APIRoute } from "astro";
+import { caller, note, tooFast, waitMessage } from "../../lib/backend/limit";
 import { saveTicketListSignup } from "../../lib/vendor/server";
 
 function json(body: unknown, status: number) {
@@ -10,7 +11,10 @@ function json(body: unknown, status: number) {
   });
 }
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, clientAddress }) => {
+  const ip = caller(request, () => clientAddress);
+  if (tooFast("ticket-signup", ip)) return json({ saved: false, message: waitMessage }, 429);
+  note("ticket-signup", ip);
   const form = await request.formData().catch(() => null);
   if (!form) return json({ saved: false, message: "We could not complete your signup. Please try again." }, 400);
 

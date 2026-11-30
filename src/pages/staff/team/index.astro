@@ -40,7 +40,7 @@ const statusLabel = {
             {error && <p class="form-error" role="alert">{error}</p>}
             {
               link === "sent" && (
-                <p>The invitation was sent from the office email. It includes the password you set and a button to sign in.</p>
+                <p>The invitation was sent from the office email. It includes a sign-in link, not the password.</p>
               )
             }
             <form class="form" method="post" action="/api/staff-team">
@@ -63,7 +63,7 @@ const statusLabel = {
               <div class="field">
                 <label for="team-password">Password</label>
                 <input id="team-password" name="password" type="password" minlength="10" autocomplete="new-password" required />
-                <p>This password is emailed to them from the office address, with a button to sign in.</p>
+                <p>This password is saved for their account. The email sends a sign-in link and does not include the password.</p>
               </div>
               <button class="button" type="submit">Create invitation</button>
             </form>
@@ -91,6 +91,7 @@ const statusLabel = {
                               autocomplete="new-password"
                               required
                             />
+                            <p>This replaces their password. The email sends a sign-in link and does not include it.</p>
                           </div>
                           <button class="button" type="submit">Send invitation</button>
                         </form>

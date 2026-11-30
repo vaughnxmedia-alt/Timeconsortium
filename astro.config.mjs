@@ -7,10 +7,11 @@ export default defineConfig({
   output: "static",
   adapter: vercel(),
   security: {
-    checkOrigin: false,
+    checkOrigin: true,
     allowedDomains: [
       { hostname: "www.timelessconsortium.com", protocol: "https" },
       { hostname: "timelessconsortium.com", protocol: "https" },
+      { hostname: "timeconsortium.vercel.app", protocol: "https" },
     ],
   },
   trailingSlash: "never",
