@@ -1,6 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import Closing from "../components/Closing.astro";
+import HomeMusic from "../components/HomeMusic.astro";
 import HotelStay from "../components/HotelStay.astro";
 import LeadDecorPartner from "../components/LeadDecorPartner.astro";
 import TicketCta from "../components/TicketCta.astro";
@@ -46,6 +47,7 @@ const pad = (value: number) => String(value).padStart(2, "0");
           )
         }
         <p class="place" data-place-reveal hidden={!placeRevealed}>{event.placeLine}</p>
+        <HomeMusic />
         <div class="launch-row">
           {
             !placeRevealed && (
