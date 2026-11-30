@@ -1958,6 +1958,41 @@ a {
   text-align: left;
 }
 
+.story-body {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.15rem;
+}
+
+.story-body p,
+.story-next p {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(1.15rem, 1.8vw, 1.35rem);
+  line-height: 1.5;
+  text-align: left;
+}
+
+.story-next {
+  max-width: var(--measure);
+  margin: 0 auto;
+  text-align: center;
+}
+
+.story-next h2 {
+  margin: 0;
+  color: var(--aubergine);
+  font-size: clamp(2rem, 5vw, 3rem);
+}
+
+.story-next p + p {
+  margin-top: 1rem;
+}
+
+.story-next .button {
+  margin-top: 1.5rem;
+}
+
 .story-spread {
   display: grid;
   gap: 2.5rem;

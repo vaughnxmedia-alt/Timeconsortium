@@ -283,9 +283,21 @@ export const namibiaEditorial = {
   },
   backLabel: "Back to Discover",
   heading: "The Namibia Editorial",
-  location: "Photographed in Namibia",
-  opening:
-    "The sun was still on the horizon when the musicians began to play. She lifted her parasol, and the fabric caught the last of the light. In the photographs that followed, the evening comes into focus one detail at a time: the sweep of a veil, a hand on the cello, and the moment before a gift is opened.",
+  location: "Photographed in Namibia: the vision behind Reverie & Ember",
+  opening: [
+    "The sun was still on the horizon when the musicians began to play. She lifted her parasol, and the fabric caught the last of the light. Nothing in this moment happened by accident.",
+    "Every Timeless Consortium experience starts with a theme. We hand that theme to a small circle of creatives: a stylist, a designer, musicians, a photographer, a jeweler, a perfumer. We ask each one to bring it to life in their own craft. Nobody works alone. Together they build one world that people want to step into.",
+    "This editorial is that method, captured in Namibia. We didn’t wait for a wedding to prove what our team can do. We made the evening ourselves, so couples, families and partners can see it before they say yes.",
+  ],
+  next: {
+    heading: "From Namibia to Southeast Texas",
+    paragraphs: [
+      "The same approach now comes to Beaumont. Reverie & Ember opens Saturday, March 20, 2027 at the Beaumont Botanical Gardens. It’s a whole evening of designers, décor, music, food and fashion, all built around one theme by one team.",
+      "What you see here is the standard we bring. Reverie & Ember is your chance to be part of it, whether you’re a couple planning your day, a creative who wants a seat at the table, or a partner who wants to be seen with work like this.",
+    ],
+    button: "Be part of Reverie & Ember →",
+    href: "/reverie-and-ember",
+  },
   hero: {
     src: namibia("parasol-sunset-wide.jpg"),
     alt: "A model in a white organza robe with rosette collar smiles beneath a raised paper parasol at sunset, sheer veil sweeping across the frame as a cellist plays behind her.",
@@ -300,14 +312,14 @@ export const namibiaEditorial = {
         alt: "Full-length portrait of the model on a wooden deck at sunset, parasol raised and a long sheer veil billowing around her white gown.",
         width: 819,
         height: 1024,
-        caption: "The full silhouette, veil caught in the evening wind.",
+        caption: "The full silhouette: one gown, one veil, and the evening wind doing the rest.",
       },
       {
         src: namibia("under-the-parasol.jpg"),
         alt: "Close-up of the model beneath her paper parasol, eyes lowered, rosettes at her collar and a veil framing the sunset behind her.",
         width: 681,
         height: 1024,
-        caption: "Beneath the parasol.",
+        caption: "Beneath the parasol, where styling and setting become one story.",
       },
     ],
     [
@@ -316,7 +328,7 @@ export const namibiaEditorial = {
         alt: "A cellist in a grey waistcoat plays with his eyes closed on an open-air deck at dusk, a flutist beside him.",
         width: 681,
         height: 1024,
-        caption: "A hand on the cello as the sky turns.",
+        caption: "A hand on the cello as the sky turns. Live music that guests remember.",
       },
       {
         src: namibia("flutist.jpg"),
@@ -339,7 +351,7 @@ export const namibiaEditorial = {
         alt: "The model laughs with delight as she holds a small black velvet box, sheer sleeves gathered at her wrists.",
         width: 819,
         height: 1024,
-        caption: "Opened.",
+        caption: "Opened. A memory made, not just a gift given.",
       },
     ],
     [
@@ -355,7 +367,7 @@ export const namibiaEditorial = {
         alt: "Four Timeless Accord fragrance bottles with gold caps lined up on a white marble ledge beside white roses and eucalyptus.",
         width: 1024,
         height: 681,
-        caption: "Timeless Accord, set beside white roses.",
+        caption: "Timeless Accord, set beside white roses. Our signature scent finishes the scene.",
       },
     ],
   ],

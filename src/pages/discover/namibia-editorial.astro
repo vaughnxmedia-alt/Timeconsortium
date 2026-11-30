@@ -24,7 +24,10 @@ import { aboutPage, namibiaEditorial as story } from "../../config/site";
       <p class="eyebrow">{story.feature.eyebrow}</p>
       <h1 id="story-title">{story.heading}</h1>
       <p class="story-location">{story.location}</p>
-      <p class="story-lede">{story.opening}</p>
+      <p class="story-lede">{story.opening[0]}</p>
+      <div class="story-body">
+        {story.opening.slice(1).map((paragraph) => <p>{paragraph}</p>)}
+      </div>
     </header>
 
     {
@@ -46,6 +49,12 @@ import { aboutPage, namibiaEditorial as story } from "../../config/site";
         </div>
       ))
     }
+
+    <section class="story-next" aria-labelledby="story-next-title">
+      <h2 id="story-next-title">{story.next.heading}</h2>
+      {story.next.paragraphs.map((paragraph) => <p>{paragraph}</p>)}
+      <a class="button" href={story.next.href}>{story.next.button}</a>
+    </section>
 
     <p class="story-back story-back-end">
       <a class="text-link" href={aboutPage.path}>← {story.backLabel}</a>
