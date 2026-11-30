@@ -481,7 +481,7 @@ export const vendor = {
   deadline: "February 16, 2027",
   paragraphs: [
     "Reverie & Ember brings wedding and event design, eveningwear, candlelit tablescapes, and the runway after dark into one evening at Beaumont Botanical Gardens. If your work belongs in that room, this is where to say so.",
-    "Ticket updates stay with the event.",
+    "Ticket updates stay with the event. Sponsorship inquiries go to Partner With Us.",
   ],
   requestPath: "/vendor-hub/request",
   requestLabel: "Apply to Exhibit",
@@ -497,7 +497,7 @@ export const vendor = {
   placeholderEyebrow: "The Makers",
   placeholderLine1: "A place for",
   placeholderLine2: "your brand.",
-  sponsorLink: "For sponsorship inquiries, go to Partner With Us",
+  sponsorLink: "Sponsorship inquiries",
 };
 
 export const vendorProgram = {
