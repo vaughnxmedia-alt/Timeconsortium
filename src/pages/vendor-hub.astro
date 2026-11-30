@@ -28,6 +28,7 @@ const heading = directory.preview ? vendor.previewTitle : vendor.selectedTitle;
     <div class="page-body-inner page-body-wide">
       <div class="vendor-hub-lede">
         {vendor.paragraphs.map((paragraph) => <p>{paragraph}</p>)}
+        <p>{vendor.sponsorNote} <a class="text-link" href={sponsorPage.path}>{sponsorPage.heading}</a>.</p>
         <p class="vendor-deadline">Vendor participation deadline: {vendor.deadline}</p>
       </div>
 
