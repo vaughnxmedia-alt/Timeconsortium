@@ -50,6 +50,26 @@ import { aboutPage, namibiaEditorial as story } from "../../config/site";
       ))
     }
 
+    <section class="story-credits" aria-labelledby="story-credits-title">
+      <h2 id="story-credits-title">{story.credits.heading}</h2>
+      <p class="story-credits-place">
+        <a class="text-link" href={story.credits.place.href} target="_blank" rel="noopener noreferrer">{story.credits.place.handle}</a>
+      </p>
+      <dl>
+        {
+          story.credits.lines.map((line) => (
+            <div>
+              <dt>{line.role}</dt>
+              <dd>
+                <a class="text-link" href={line.href} target="_blank" rel="noopener noreferrer">{line.handle}</a>
+              </dd>
+            </div>
+          ))
+        }
+      </dl>
+      <p class="story-credits-motto">{story.credits.motto}</p>
+    </section>
+
     <section class="story-next" aria-labelledby="story-next-title">
       <h2 id="story-next-title">{story.next.heading}</h2>
       {story.next.paragraphs.map((paragraph) => <p>{paragraph}</p>)}

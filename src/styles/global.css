@@ -1993,6 +1993,52 @@ a {
   margin-top: 1.5rem;
 }
 
+.story-credits {
+  max-width: 32rem;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.story-credits h2 {
+  margin: 0;
+  color: var(--aubergine);
+  font-size: clamp(1.8rem, 4vw, 2.4rem);
+}
+
+.story-credits-place {
+  margin: 1.25rem 0 0;
+  font-family: var(--serif);
+  font-size: 1.15rem;
+}
+
+.story-credits dl {
+  display: grid;
+  gap: 0.55rem;
+  margin: 1.35rem 0 0;
+}
+
+.story-credits div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.story-credits dt {
+  font-weight: 600;
+}
+
+.story-credits dd {
+  margin: 0;
+}
+
+.story-credits-motto {
+  margin: 1.6rem 0 0;
+  font-family: var(--serif);
+  font-size: 1.2rem;
+  letter-spacing: 0.04em;
+}
+
 .story-spread {
   display: grid;
   gap: 2.5rem;

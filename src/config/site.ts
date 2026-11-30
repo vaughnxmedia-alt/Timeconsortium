@@ -298,6 +298,32 @@ export const namibiaEditorial = {
     button: "Be part of Reverie & Ember →",
     href: "/reverie-and-ember",
   },
+  credits: {
+    heading: "Credits",
+    place: {
+      handle: "@rivercrossinglodge_windhoek",
+      href: "https://www.instagram.com/rivercrossinglodge_windhoek/",
+    },
+    lines: [
+      { role: "Muse", handle: "@sasha.inichas", href: "https://www.instagram.com/sasha.inichas/" },
+      { role: "MuA", handle: "@shonique_beauty", href: "https://www.instagram.com/shonique_beauty/" },
+      {
+        role: "Hairstylist",
+        handle: "@mayas_makeup_and_makeovers",
+        href: "https://www.instagram.com/mayas_makeup_and_makeovers/",
+      },
+      { role: "Designer", handle: "@stkeyfashions", href: "https://www.instagram.com/stkeyfashions/" },
+      { role: "Earrings", handle: "@kashosphere", href: "https://www.instagram.com/kashosphere/" },
+      { role: "Florist", handle: "@ria_the_florist", href: "https://www.instagram.com/ria_the_florist/" },
+      {
+        role: "Classical music",
+        handle: "@cuatrostrings",
+        href: "https://www.instagram.com/cuatrostrings/",
+      },
+      { role: "Photographer", handle: "@alpo.keen", href: "https://www.instagram.com/alpo.keen/" },
+    ],
+    motto: "Culture · Legacy · Purpose",
+  },
   hero: {
     src: namibia("parasol-sunset-wide.jpg"),
     alt: "A model in a white organza robe with rosette collar smiles beneath a raised paper parasol at sunset, sheer veil sweeping across the frame as a cellist plays behind her.",
