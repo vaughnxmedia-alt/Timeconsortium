@@ -14,7 +14,7 @@ function feeCents(label: string) {
   return BigInt(Math.round(dollars * 100));
 }
 
-function client() {
+export function squareClient() {
   return new SquareClient({
     token: env("SQUARE_ACCESS_TOKEN"),
     environment:
@@ -41,7 +41,7 @@ export async function createVendorPaymentLink(input: {
     };
   }
   try {
-    const response = await client().checkout.paymentLinks.create({
+    const response = await squareClient().checkout.paymentLinks.create({
       idempotencyKey: randomUUID(),
       description: `${input.businessName} participation in Reverie & Ember`,
       paymentNote: input.vendorId,

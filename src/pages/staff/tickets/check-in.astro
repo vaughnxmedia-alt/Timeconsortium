@@ -1,0 +1,153 @@
+---
+export const prerender = false;
+
+import Base from "../../../layouts/Base.astro";
+import HqShell from "../../../components/HqShell.astro";
+import { boxOfficeEvent, featuredTicketEvent, formText, uuid } from "../../../lib/backend/box-office";
+import { isStaff } from "../../../lib/backend/staff";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect("/staff?next=/staff/tickets/check-in");
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+
+const office = await boxOfficeEvent(Astro.url.searchParams.get("event") || featuredTicketEvent);
+const query = (Astro.url.searchParams.get("q") ?? "").trim().slice(0, 120);
+let feedback = "";
+let matches: { qr_token: string; attendee: string; checked_in_at: string | null; category: string; state: string }[] = [];
+let attendance: { category: string; count: number }[] = [];
+
+if (office) {
+  if (Astro.request.method === "POST") {
+    const form = await Astro.request.formData().catch(() => null);
+    const token = form ? formText(form, "code", 36) : "";
+    if (uuid.test(token)) {
+      const { data, error } = await office.db.rpc("box_office_check_in", {
+        p_event: office.event.id, p_token: token, p_actor: member.email,
+      });
+      const result = data?.[0];
+      if (!error && result?.result === "checked_in") feedback = `Checked in ${result.attendee_name} · ${result.admission}`;
+      else if (!error && result?.result === "duplicate") feedback = `${result.attendee_name} · ${result.admission} has already checked in.`;
+      else if (!error && result?.attendee_name) feedback = `${result.attendee_name} · ${result.admission} · Ticket ${result.result}.`;
+      else feedback = error ? "Check-in is temporarily unavailable." : "Invalid ticket.";
+    } else {
+      feedback = "Invalid ticket.";
+    }
+  }
+  if (query) {
+    const search = query.replace(/[\\%_*]/g, "\\$&");
+    const { data } = await office.db.from("box_office_tickets")
+      .select("qr_token,attendee,checked_in_at,order:box_office_orders!inner(state,category:box_office_categories!inner(label,event_id))")
+      .eq("order.category.event_id", office.event.id).ilike("attendee", `%${search}%`).order("attendee").limit(20);
+    type TicketRow = { qr_token: string; attendee: string; checked_in_at: string | null; order: { state: string; category: { label: string } } };
+    matches = ((data ?? []) as unknown as TicketRow[]).map((row) => ({
+      qr_token: row.qr_token, attendee: row.attendee, checked_in_at: row.checked_in_at, category: row.order.category.label, state: row.order.state,
+    }));
+  }
+  const totals = await office.db.rpc("box_office_attendance", { p_event: office.event.id });
+  attendance = (totals.data ?? []).map((row: { category: string; admissions: number }) => ({
+    category: row.category, count: Number(row.admissions),
+  }));
+}
+---
+
+<Base hq title="Ticket check-in | Timeless Consortium" description="Private event check-in." path="/staff/tickets/check-in" robots="noindex, nofollow">
+  <HqShell member={member} path="/staff/tickets">
+    <h1 class="hq-title">Ticket check-in</h1>
+    {!office ? <p>Ticketing is unavailable.</p> : (
+      <>
+        <h2>{office.event.title}</h2>
+        <div data-attendance={`/staff/tickets/attendance.json?event=${encodeURIComponent(office.event.slug)}`}>
+          <p><span data-attendance-total>{attendance.reduce((sum, item) => sum + item.count, 0)}</span> checked in <a href={Astro.url.pathname + Astro.url.search}>Refresh totals</a></p>
+          <ul data-attendance-categories>{attendance.map(({ category, count }) => <li>{category} · {count}</li>)}</ul>
+        </div>
+        {feedback && <p role="status">{feedback}</p>}
+        <form class="form" method="post" data-check-in>
+          <label>Ticket code <input name="code" maxlength="36" required /></label>
+          <button type="submit" class="button">Check in</button>
+          <button type="button" class="button" data-scan>Scan QR</button>
+          <p role="status" data-scanner-status></p>
+          <video muted playsinline hidden></video>
+        </form>
+        <form class="form" method="get">
+          <input type="hidden" name="event" value={office.event.slug} />
+          <label>Find an attendee <input name="q" value={query} maxlength="120" /></label>
+          <button type="submit" class="button">Search</button>
+        </form>
+        {query && <ul class="review-list">{matches.length ? matches.map((ticket) => (
+          <li class="review-card">
+            <p><strong>{ticket.attendee}</strong> · {ticket.category} · {ticket.state === "paid" ? (ticket.checked_in_at ? "Checked in" : "Ready") : ticket.state}</p>
+            {ticket.state === "paid" && !ticket.checked_in_at && (
+              <form method="post"><input type="hidden" name="code" value={ticket.qr_token} /><button type="submit" class="button">Check in</button></form>
+            )}
+          </li>
+        )) : <li>No attendees found.</li>}</ul>}
+      </>
+    )}
+  </HqShell>
+</Base>
+
+<script>
+  import { BrowserQRCodeReader } from "@zxing/browser";
+
+  const attendance = document.querySelector<HTMLElement>("[data-attendance]");
+  const attendanceUrl = attendance?.dataset.attendance;
+  if (attendance && attendanceUrl) {
+    const total = attendance.querySelector("[data-attendance-total]");
+    const categories = attendance.querySelector("[data-attendance-categories]");
+    const refresh = async () => {
+      if (document.hidden || !total || !categories) return;
+      try {
+        const response = await fetch(attendanceUrl, { cache: "no-store" });
+        if (!response.ok) return;
+        const rows: { category: string; admissions: number }[] = await response.json();
+        total.textContent = String(rows.reduce((sum, row) => sum + row.admissions, 0));
+        categories.replaceChildren(...rows.map((row) => {
+          const item = document.createElement("li");
+          item.textContent = `${row.category} · ${row.admissions}`;
+          return item;
+        }));
+      } catch {
+        // Keep the last successful counts while the connection recovers.
+      }
+    };
+    const timer = window.setInterval(refresh, 15_000);
+    window.addEventListener("pagehide", () => window.clearInterval(timer), { once: true });
+  }
+
+  const form = document.querySelector<HTMLFormElement>("[data-check-in]");
+  const input = form?.querySelector<HTMLInputElement>("[name=code]");
+  const scan = form?.querySelector<HTMLButtonElement>("[data-scan]");
+  const feedback = form?.querySelector<HTMLElement>("[data-scanner-status]");
+  const video = form?.querySelector<HTMLVideoElement>("video");
+  if (form && input && scan && feedback && video) {
+    scan.addEventListener("click", async () => {
+      scan.disabled = true;
+      try {
+        const reader = new BrowserQRCodeReader();
+        video.hidden = false;
+        const control = await reader.decodeFromConstraints({ video: { facingMode: "environment" } }, video, (result, _error, controls) => {
+          if (!result) return;
+          const code = result.getText();
+          if (!/^[0-9a-f-]{36}$/i.test(code)) {
+            feedback.textContent = "This QR code is not a Timeless Consortium ticket.";
+            return;
+          }
+          controls.stop();
+          input.value = code;
+          form.requestSubmit();
+        });
+        window.addEventListener("pagehide", () => control.stop(), { once: true });
+      } catch {
+        feedback.textContent = "Camera unavailable. Enter a ticket code or search by attendee name.";
+        video.hidden = true;
+        scan.disabled = false;
+      }
+    });
+  }
+</script>
+
+<style>
+  video { width: 100%; max-width: 22rem; }
+</style>

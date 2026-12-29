@@ -1,0 +1,209 @@
+---
+export const prerender = false;
+
+import Base from "../layouts/Base.astro";
+import TicketSignup from "../components/TicketSignup.astro";
+import { event as featured } from "../config/site";
+import { allowBoxOfficeRequest, boxOfficeEvent, featuredTicketEvent, formatTicketMoney, formText, sandboxTicketCheckout, uuid, type Offer } from "../lib/backend/box-office";
+import { caller, note, tooFast, waitMessage } from "../lib/backend/limit";
+
+Astro.response.headers.set("Cache-Control", "no-store");
+
+const slug = Astro.url.searchParams.get("event") || featuredTicketEvent;
+const office = await boxOfficeEvent(slug);
+if (!office && slug !== featuredTicketEvent) Astro.response.status = 404;
+const event = office?.event;
+const result = office ? await office.db.rpc("box_office_offers", { p_event: office.event.id }) : null;
+const offers: Offer[] = result?.data ?? [];
+const cards: Offer[] = offers.length ? offers : [
+  { category_id: "", category_slug: "general", category_label: "General Admission", benefits: [], status: "closed", unit_cents: null, release_id: null, release_label: null, available: 0 },
+  { category_id: "", category_slug: "vip", category_label: "VIP Admission", benefits: [], status: "closed", unit_cents: null, release_id: null, release_label: null, available: 0 },
+];
+const title = event?.title ?? featured.name;
+const venue = event?.venue ?? featured.placeLine;
+const eventDate = new Date(event?.starts_at ?? "2027-03-20T00:00:00-05:00");
+const date = new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeZone: "America/Chicago" }).format(eventDate);
+let feedback = "";
+let joined = false;
+
+if (Astro.request.method === "POST") {
+  const ip = caller(Astro.request, () => Astro.clientAddress);
+  if (tooFast("box-office-waitlist", ip) || (office && !await allowBoxOfficeRequest(office.db, "waitlist", ip))) {
+    Astro.response.status = 429;
+    feedback = waitMessage;
+  } else {
+    note("box-office-waitlist", ip);
+    const form = await Astro.request.formData().catch(() => null);
+    if (form && office) {
+      const category = formText(form, "category", 36);
+      const name = formText(form, "name", 120);
+      const email = formText(form, "email", 254);
+      const quantity = Number(formText(form, "quantity", 2));
+      if (uuid.test(category) && name && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
+        Number.isInteger(quantity) && quantity >= 1 && quantity <= office.event.max_per_order) {
+        const { error } = await office.db.rpc("box_office_join_waitlist", {
+          p_event: office.event.id, p_category: category, p_name: name, p_email: email, p_quantity: quantity,
+        });
+        joined = !error;
+      }
+    }
+    if (!joined) Astro.response.status = 400;
+    feedback = joined
+      ? "Your waitlist request was received. Registration does not reserve a ticket."
+      : "We couldn’t add you to the waitlist. Check the ticket category and your details, then try again.";
+  }
+}
+
+const canCheckout = sandboxTicketCheckout();
+const invite = Astro.url.searchParams.get("invite") ?? "";
+if (invite) Astro.response.headers.set("Referrer-Policy", "no-referrer");
+const descriptions = {
+  closed: "Ticket sales are closed.",
+  scheduled: "This release has not opened yet.",
+  available: "Online checkout is pending setup.",
+  reserved: "All remaining tickets in this release are temporarily held. Check back shortly.",
+  sold_out: "Sold out. Join the waitlist for this admission category.",
+};
+---
+
+<Base title={`${title} Tickets | Timeless Consortium`} description={`Ticket information for ${title}.`} path="/tickets">
+  <div class="box-office stack">
+    <header class="ticket-mast">
+      {event?.hero_image_path && <img class="ticket-mast-image" src={event.hero_image_path} alt="" decoding="async" fetchpriority="high" />}
+      <p class="eyebrow">{event?.subtitle ?? "A Timeless Consortium Experience"}</p>
+      <h1>{title}</h1>
+      <p>{date}</p>
+      <p>{venue}</p>
+      {eventDate.getTime() > Date.now() && (
+        <p class="event-countdown" data-event-countdown={eventDate.toISOString()}>
+          {Math.ceil((eventDate.getTime() - Date.now()) / 86_400_000)} days until event day
+        </p>
+      )}
+    </header>
+    {Astro.response.status === 404 ? (
+      <section class="ticket-details"><h2>Event unavailable</h2><p><a href="/tickets">View featured event tickets</a></p></section>
+    ) : (
+      <>
+        {Astro.url.searchParams.get("reservation") === "unavailable" && <p class="ticket-feedback" role="alert">We couldn’t reserve those tickets. Check the current release and your details, then try again.</p>}
+        {feedback && <p class="ticket-feedback" role={joined ? "status" : "alert"}>{feedback}</p>}
+        <section class="ticket-cards" aria-label="Admission">
+          {cards.map((card) => (
+            <article class:list={["admission", { vip: card.category_slug === "vip" }]}>
+              <p class="eyebrow">{card.status === "available" ? card.release_label : card.status === "sold_out" ? "Sold Out" : "Admission"}</p>
+              <h2>{card.category_label}</h2>
+              {card.status === "available" && card.unit_cents !== null && <p class="ticket-price">{formatTicketMoney(card.unit_cents)}</p>}
+              {card.benefits.length > 0 && <ul>{card.benefits.map((benefit) => <li>{benefit}</li>)}</ul>}
+              {card.status === "available" && canCheckout && event ? (
+                <details>
+                  <summary>Reserve tickets</summary>
+                  <p>Square sandbox checkout uses test cards.</p>
+                  <form class="form" method="post" action="/api/ticket-reserve" data-reservation-form>
+                    <input type="hidden" name="event" value={event.slug} />
+                    <input type="hidden" name="category" value={card.category_id} />
+                    <input type="hidden" name="release" value={card.release_id} />
+                    <input type="hidden" name="terms_version" value={event.checkout_terms} />
+                    {uuid.test(invite) && <input type="hidden" name="invite" value={invite} />}
+                    {["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"].map((key) => (
+                      <input type="hidden" name={key} value={Astro.url.searchParams.get(key)?.slice(0, 150)} />
+                    ))}
+                    <label>Quantity
+                      <select name="quantity" required>
+                        {Array.from({ length: Math.min(event.max_per_order, card.available) }, (_, i) => <option value={i + 1}>{i + 1}</option>)}
+                      </select>
+                    </label>
+                    <label>First name <input name="first_name" autocomplete="given-name" maxlength="100" required /></label>
+                    <label>Last name <input name="last_name" autocomplete="family-name" maxlength="100" required /></label>
+                    <label>Email <input type="email" name="email" autocomplete="email" maxlength="254" required /></label>
+                    <label>Phone <input type="tel" name="phone" autocomplete="tel" maxlength="40" required /></label>
+                    {Array.from({ length: Math.min(event.max_per_order, card.available) }, (_, i) => (
+                      <label data-attendee={i + 1} hidden={i > 0}>Attendee {i + 1} full name
+                        <input name={`attendee_${i + 1}`} maxlength="120" required={i === 0} disabled={i > 0} />
+                      </label>
+                    ))}
+                    <label>City (optional) <input name="city" autocomplete="address-level2" maxlength="100" /></label>
+                    <label>State (optional) <input name="region" autocomplete="address-level1" maxlength="100" /></label>
+                    <label>ZIP code (optional) <input name="postal_code" autocomplete="postal-code" maxlength="20" /></label>
+                    <label>Promotional code (optional) <input name="promotion" maxlength="32" /></label>
+                    <label>How did you hear about us? (optional) <input name="referral" maxlength="150" /></label>
+                    <details><summary>Ticketing terms</summary><p>{event.checkout_terms}</p></details>
+                    <label class="check"><input type="checkbox" name="terms" value="yes" required /> <span>I accept the ticketing terms.</span></label>
+                    <label class="check"><input type="checkbox" name="marketing" value="yes" /> <span>Email me about future Timeless Consortium events.</span></label>
+                    <button class="button" type="submit">Continue to Secure Checkout</button>
+                  </form>
+                </details>
+              ) : <p>{descriptions[card.status]}</p>}
+              {card.status === "sold_out" && (
+                <form class="form" method="post">
+                  <input type="hidden" name="category" value={card.category_id} />
+                  <label>Name <input name="name" autocomplete="name" maxlength="120" required /></label>
+                  <label>Email <input name="email" type="email" autocomplete="email" maxlength="254" required /></label>
+                  <label>Requested tickets <input type="number" name="quantity" min="1" max={event?.max_per_order ?? 8} value="1" required /></label>
+                  <button class="button" type="submit">Join the Waitlist</button>
+                </form>
+              )}
+            </article>
+          ))}
+        </section>
+        <section class="ticket-details">
+          <h2>Ticketing information</h2>
+          <details><summary>How are releases priced?</summary><p>General Admission and VIP move through their releases independently. When a release sells out, the next eligible release becomes available.</p></details>
+          <details><summary>Refunds and cancellations</summary><p>{event?.refund_policy ?? "The refund and cancellation policy will be available before tickets go on sale."}</p></details>
+          <details><summary>Accessibility</summary><p>{event?.accessibility_info ?? "Accessibility information will be published with the event details."}</p></details>
+          {slug === featuredTicketEvent && !cards.some((card) => card.status === "available" || card.status === "sold_out") && (
+            <div class="ticket-updates">
+              <h2>Join the List</h2>
+              <p>Get the ticket release announcement by email.</p>
+              <TicketSignup submitLabel="Notify Me" />
+            </div>
+          )}
+        </section>
+      </>
+    )}
+  </div>
+</Base>
+
+<script>
+  document.querySelectorAll<HTMLFormElement>("[data-reservation-form]").forEach((form) => {
+    const quantity = form.querySelector<HTMLSelectElement>("[name=quantity]");
+    if (!quantity) return;
+    const update = () => form.querySelectorAll<HTMLElement>("[data-attendee]").forEach((label) => {
+      const input = label.querySelector("input");
+      const enabled = Number(label.dataset.attendee) <= Number(quantity.value);
+      label.hidden = !enabled;
+      if (input) {
+        input.disabled = !enabled;
+        input.required = enabled;
+      }
+    });
+    quantity.addEventListener("change", update);
+    update();
+  });
+  const countdown = document.querySelector<HTMLElement>("[data-event-countdown]");
+  if (countdown) {
+    const start = Date.parse(countdown.dataset.eventCountdown ?? "");
+    window.setInterval(() => {
+      const days = Math.max(0, Math.ceil((start - Date.now()) / 86_400_000));
+      countdown.textContent = days ? `${days} ${days === 1 ? "day" : "days"} until event day` : "Event day";
+    }, 60_000);
+  }
+</script>
+
+<style>
+  .box-office { padding: 0.75rem; }
+  .ticket-mast { position: relative; isolation: isolate; overflow: hidden; background: var(--aubergine); color: var(--ivory-text); padding: clamp(2.5rem, 9vw, 7rem) clamp(1.2rem, 6vw, 5rem); }
+  .ticket-mast-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.32; z-index: -1; }
+  .ticket-mast h1 { margin: 0.3rem 0 0.75rem; font-size: clamp(3.25rem, 10vw, 7rem); line-height: 0.95; }
+  .ticket-mast p { margin-block: 0.5rem; }
+  .event-countdown { font-style: italic; }
+  .ticket-cards { display: grid; gap: 0.75rem; margin-block: 0.75rem; }
+  .admission, .ticket-details, .ticket-feedback { padding: clamp(1.25rem, 4vw, 3rem); background: var(--ivory); color: var(--aubergine); border: 1px solid currentColor; }
+  .admission.vip { background: var(--aubergine); color: var(--ivory-text); }
+  .admission h2, .ticket-details h2 { margin-block: 0.4rem; }
+  .admission .ticket-price { font-size: 2rem; }
+  .admission label:not(.check) { display: grid; gap: 0.25rem; }
+  .admission label[hidden] { display: none; }
+  .ticket-details details { padding-block: 0.85rem; border-bottom: 1px solid currentColor; }
+  .ticket-details summary { cursor: pointer; }
+  .ticket-updates { margin-top: 2rem; }
+  @media (min-width: 42rem) { .ticket-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>

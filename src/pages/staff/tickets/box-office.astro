@@ -1,0 +1,306 @@
+---
+export const prerender = false;
+
+import { randomUUID } from "node:crypto";
+import Base from "../../../layouts/Base.astro";
+import HqShell from "../../../components/HqShell.astro";
+import { isStaff } from "../../../lib/backend/staff";
+import { boxOfficeEvent, featuredTicketEvent, formatTicketMoney, formText, orderTotal, reservationByToken, sandboxTicketCheckout, uuid, type Offer } from "../../../lib/backend/box-office";
+import { boxOfficeOrders, reportTotals } from "../../../lib/backend/box-office-report";
+import { sendTicketConfirmation, sendWaitlistInvitations } from "../../../lib/backend/ticket-delivery";
+import { squareClient } from "../../../lib/backend/square";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect("/staff?next=/staff/tickets/box-office");
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+if (member.role !== "owner") return Astro.redirect("/staff/tickets");
+
+const slug = Astro.url.searchParams.get("event") || featuredTicketEvent;
+const office = await boxOfficeEvent(slug);
+const query = (Astro.url.searchParams.get("q") ?? "").trim().slice(0, 120);
+let message = "";
+
+if (office && Astro.request.method === "POST") {
+  const form = await Astro.request.formData().catch(() => null);
+  const action = form ? formText(form, "action", 30) : "";
+  const db = office.db;
+  const event = office.event.id;
+  if (form && action === "sales") {
+    const enabled = form.get("enabled") === "true";
+    if (enabled && !sandboxTicketCheckout()) {
+      message = "Sales can only be opened in a configured Square sandbox.";
+    } else {
+      const result = await db.rpc("box_office_set_sales", { p_event: event, p_enabled: enabled, p_actor: member.email });
+      message = result.error ? "Sales settings could not be changed. Check event approval and checkout policies." : enabled ? "Sandbox sales resumed." : "Sales paused.";
+    }
+  } else if (form && action === "event-schedule") {
+    const launch = formText(form, "launch", 30);
+    const capacity = Number(formText(form, "capacity", 6));
+    if (Number.isInteger(capacity) && capacity > 0 &&
+      (!launch || (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(launch) && Number.isFinite(Date.parse(`${launch}Z`))))) {
+      const result = await db.rpc("box_office_event_schedule", {
+        p_event: event, p_start: launch ? `${launch}Z` : null, p_capacity: capacity, p_actor: member.email,
+      });
+      message = result.data && !result.error ? "Launch and capacity updated." : "Check the event date and already allocated capacity.";
+    } else message = "Check date and capacity.";
+  } else if (form && action === "promotion") {
+    const code = formText(form, "code", 32).toUpperCase();
+    const discount = Number(formText(form, "discount", 6));
+    const limit = Number(formText(form, "limit", 4));
+    const end = formText(form, "ends", 10);
+    if (/^[A-Z0-9-]{3,32}$/.test(code) && Number.isInteger(discount) && discount > 0 &&
+      Number.isInteger(limit) && limit >= 1 && limit <= 1000 && /^\d{4}-\d{2}-\d{2}$/.test(end)) {
+      const result = await db.rpc("box_office_promotion", {
+        p_event: event, p_code: code, p_discount: discount, p_limit: limit,
+        p_expiry: `${end}T23:59:59Z`, p_actor: member.email,
+      });
+      message = result.error ? "Promotional code could not be created." : "Promotional code created.";
+    } else message = "Check the promotional code details.";
+  } else if (form && action === "schedule") {
+    const release = formText(form, "release", 36);
+    const open = formText(form, "open", 30);
+    const close = formText(form, "close", 30);
+    const valid = (value: string) => !value || (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}Z`)));
+    if (uuid.test(release) && valid(open) && valid(close)) {
+      const result = await db.rpc("box_office_schedule", {
+        p_event: event, p_release: release, p_open: open ? `${open}Z` : null, p_close: close ? `${close}Z` : null, p_actor: member.email,
+      });
+      message = result.data && !result.error ? "Release schedule updated." : "This release cannot be rescheduled. Check dates and existing orders.";
+    } else message = "Check the release dates.";
+  } else if (form && (action === "waitlist-batch" || action === "waitlist-retry")) {
+    const category = formText(form, "category", 36);
+    const quantity = Number(formText(form, "quantity", 3));
+    if (!sandboxTicketCheckout() || !uuid.test(category) || form.get("confirm") !== "yes") {
+      message = "Waitlist invitations require sandbox configuration and confirmation.";
+    } else {
+      const adjustment = action === "waitlist-batch" && Number.isInteger(quantity) && quantity >= 1 && quantity <= 200
+        ? await db.rpc("box_office_open_waitlist_batch", { p_event: event, p_category: category, p_add: quantity, p_actor: member.email })
+        : null;
+      if (action === "waitlist-batch" && (!adjustment || adjustment.error)) {
+        message = "Inventory could not be added. The category must be sold out and capacity must be available.";
+      } else {
+        const result = await sendWaitlistInvitations(event, category);
+        message = result ? `${result.sent} invitations sent · ${result.pending} pending` : "Invitations are pending. Check email configuration before retrying.";
+      }
+    }
+  } else if (form && action === "allocate") {
+    const category = formText(form, "category", 36);
+    const kind = formText(form, "kind", 20);
+    const name = formText(form, "name", 120);
+    const email = formText(form, "email", 254);
+    const attendees = formText(form, "attendees", 3000).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (uuid.test(category) && ["sponsor", "complimentary"].includes(kind) && name &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && attendees.length > 0 && attendees.length <= 20 && attendees.every((value) => value.length <= 120)) {
+      const result = await db.rpc("box_office_allocate", {
+        p_event: event, p_category: category, p_kind: kind, p_name: name, p_email: email, p_attendees: attendees, p_actor: member.email,
+      });
+      message = result.error ? "Allocation could not be issued. Check venue capacity." : "Tickets issued. Send the confirmation from the order.";
+    } else message = "Check the allocation details and try again.";
+  } else if (form && action === "reassign") {
+    const ticket = formText(form, "ticket", 36);
+    const name = formText(form, "name", 120);
+    if (uuid.test(ticket) && name) {
+      const result = await db.rpc("box_office_reassign", { p_event: event, p_ticket: ticket, p_name: name, p_actor: member.email });
+      message = result.data && !result.error ? "Attendee updated and QR code replaced." : "This ticket cannot be reassigned.";
+    }
+  } else if (form && (action === "resend" || action === "refund")) {
+    const id = formText(form, "order", 36);
+    const result = uuid.test(id) ? await db.from("box_office_orders")
+      .select("id,access_token,state,provider_payment_id,category:box_office_categories!inner(event_id)")
+      .eq("category.event_id", event).eq("id", id).maybeSingle() : null;
+    const target = result?.data;
+    const order = target ? await reservationByToken(target.access_token) : null;
+    if (!target || order?.state !== "paid") {
+      message = "This order is unavailable.";
+    } else if (action === "resend") {
+      const sent = await sendTicketConfirmation(order, target.access_token, randomUUID()).catch(() => false);
+      if (sent) await db.from("box_office_audit").insert({ event_id: event, actor: member.email, action: "confirmation_resent", target_id: id });
+      message = sent ? "Confirmation sent." : "Confirmation email could not be sent.";
+    } else if (sandboxTicketCheckout() && target.provider_payment_id && form.get("confirm") === "yes") {
+      try {
+        const response = await squareClient().refunds.refundPayment({
+          idempotencyKey: `refund-${id}`,
+          paymentId: target.provider_payment_id,
+          amountMoney: { amount: BigInt(orderTotal(order)), currency: "USD" },
+          reason: "Approved full ticket refund",
+        });
+        await db.from("box_office_audit").insert({ event_id: event, actor: member.email, action: "refund_requested", target_id: id });
+        message = response.refund ? "Refund requested. Ticket status updates after Square confirms it." : "Square did not return a refund record.";
+      } catch {
+        message = "Square did not confirm the refund request. Review the payment in Square before retrying.";
+      }
+    } else message = "This refund needs confirmation and a Square sandbox payment.";
+  }
+}
+
+const orders = office ? await boxOfficeOrders(office.db, office.event.id) : [];
+const totals = reportTotals(orders);
+const { data: offers } = office ? await office.db.rpc("box_office_offers", { p_event: office.event.id }) : { data: null };
+const categories: Offer[] = offers ?? [];
+const categoryIds = categories.map((item) => item.category_id);
+const convertedWaitlist = office && categoryIds.length ? await office.db.from("box_office_orders")
+  .select("waitlist_id", { count: "exact", head: true }).in("category_id", categoryIds)
+  .eq("state", "paid").not("waitlist_id", "is", null) : null;
+const releases = office && categoryIds.length ? await office.db.from("box_office_releases").select("id,label,category_id,opens_at,closes_at")
+  .in("category_id", categoryIds).order("position") : null;
+const waiting = office && categoryIds.length ? await office.db.from("box_office_waitlist").select("name,email,quantity,created_at,category_id")
+  .in("category_id", categoryIds).order("created_at").limit(200) : null;
+const audit = office ? await office.db.from("box_office_audit").select("actor,action,created_at,target_id")
+  .eq("event_id", office.event.id).order("created_at", { ascending: false }).limit(30) : null;
+
+const search = query.toLocaleLowerCase();
+const results = orders.filter((order) => [
+  order.first_name, order.last_name, order.email, order.confirmation, ...order.tickets.map((ticket) => ticket.attendee),
+].some((value) => value?.toLocaleLowerCase().includes(search))).slice(0, 50);
+const byCategory = categories.map((category) => ({
+  ...category,
+  sold: orders.filter((order) => order.kind === "paid" && order.state === "paid" && order.category.label === category.category_label)
+    .reduce((total, order) => total + order.quantity, 0),
+}));
+const groups = [
+  { label: "Day", key: (value: string) => value },
+  { label: "Week of", key: (value: string) => {
+    const date = new Date(`${value}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+    return date.toISOString().slice(0, 10);
+  } },
+  { label: "Month", key: (value: string) => value.slice(0, 7) },
+  { label: "Referral", key: (_value: string, referral: string) => referral || "Direct or unknown" },
+  { label: "Campaign", key: (_value: string, _referral: string, campaign: string) => campaign || "Unknown" },
+  { label: "Geography", key: (_value: string, _referral: string, _campaign: string, geo: string) => geo || "Unknown" },
+];
+const calendarDay = new Intl.DateTimeFormat("sv-SE", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Chicago" });
+const series = groups.map(({ label, key }) => {
+  const counts = new Map<string, number>();
+  for (const order of orders.filter((item) => item.kind === "paid" && item.state === "paid" && item.paid_at)) {
+    const group = key(calendarDay.format(new Date(order.paid_at!)), order.referral || "", order.campaign.utm_campaign || "", [order.city, order.region].filter(Boolean).join(", "));
+    counts.set(group, (counts.get(group) ?? 0) + order.quantity);
+  }
+  return { label, entries: [...counts.entries()].sort(([a], [b]) => b.localeCompare(a)) };
+});
+---
+
+<Base hq title="Box office | Timeless Consortium" description="Private event ticket management." path="/staff/tickets/box-office" robots="noindex, nofollow">
+  <HqShell member={member} path="/staff/tickets">
+    <h1 class="hq-title">Box office</h1>
+    {!office ? <p>The ticketing database is unavailable.</p> : (
+      <>
+        <h2>{office.event.title}</h2>
+        <p><a href={`/staff/tickets/check-in?event=${encodeURIComponent(slug)}`}>Event check-in</a></p>
+        {message && <p role="status">{message}</p>}
+        <p>{totals.paid} paid · {totals.complimentary} complimentary · {totals.sponsor} sponsor · {totals.checkedIn} checked in</p>
+        <p>{office.event.capacity === null ? "Venue capacity pending" : `${office.event.capacity - totals.paid - totals.complimentary - totals.sponsor} seats remaining before active holds`}</p>
+        <p>Gross sales {formatTicketMoney(totals.gross)} · Taxes {formatTicketMoney(totals.taxes)} · Buyer fees {formatTicketMoney(totals.buyerFees)} · Refunds {formatTicketMoney(totals.refunds)}</p>
+        <p>Provider fees {totals.fees === null ? "pending reconciliation" : formatTicketMoney(totals.fees)} · Net proceeds {totals.net === null ? "pending reconciliation" : formatTicketMoney(totals.net)}</p>
+        <p>{totals.abandoned} expired reservations</p>
+        <ul>{byCategory.map((category) => <li>{category.category_label} · {category.sold} sold · {category.release_label ?? "No active release"} · {category.available} available · {category.status}</li>)}</ul>
+        <form method="post">
+          <input type="hidden" name="action" value="sales" />
+          <input type="hidden" name="enabled" value={String(!office.event.sales_enabled)} />
+          <button class="button" type="submit">{office.event.sales_enabled ? "Pause ticket sales" : "Resume sandbox sales"}</button>
+        </form>
+        <p><a href={`/staff/tickets/report.csv?event=${encodeURIComponent(slug)}`}>Export guest list</a> · <a href={`/staff/tickets/report.csv?type=financial&event=${encodeURIComponent(slug)}`}>Export financial report</a></p>
+        {series.map(({ label, entries }) => <details><summary>Sales by {label.toLowerCase()}</summary><ul>{entries.length ? entries.map(([key, count]) => <li>{key} · {count}</li>) : <li>No sales recorded.</li>}</ul></details>)}
+        <details>
+          <summary>Issue complimentary or sponsor tickets</summary>
+          <form class="form" method="post">
+            <input type="hidden" name="action" value="allocate" />
+            <label>Allocation <select name="kind"><option value="complimentary">Complimentary</option><option value="sponsor">Sponsor</option></select></label>
+            <label>Admission <select name="category">{categories.map((category) => <option value={category.category_id}>{category.category_label}</option>)}</select></label>
+            <label>Contact name <input name="name" maxlength="120" required /></label>
+            <label>Contact email <input name="email" type="email" maxlength="254" required /></label>
+            <label>Attendees, one name per line <textarea name="attendees" maxlength="3000" required></textarea></label>
+            <button class="button" type="submit">Issue tickets</button>
+          </form>
+        </details>
+        <details>
+          <summary>Create a promotional code</summary>
+          <form class="form" method="post">
+            <input type="hidden" name="action" value="promotion" />
+            <label>Code <input name="code" minlength="3" maxlength="32" required /></label>
+            <label>Discount per ticket (cents) <input type="number" name="discount" min="1" max="999999" required /></label>
+            <label>Redemption limit (orders) <input type="number" name="limit" min="1" max="1000" required /></label>
+            <label>Last valid date (UTC) <input type="date" name="ends" required /></label>
+            <button class="button" type="submit">Create code</button>
+          </form>
+        </details>
+        <details>
+          <summary>Set the ticket launch and venue capacity</summary>
+          <form class="form" method="post">
+            <label>Ticket launch (UTC) <input type="datetime-local" name="launch" value={office.event.sales_start_at ? new Date(office.event.sales_start_at).toISOString().slice(0, 16) : ""} /></label>
+            <label>Total venue capacity <input type="number" name="capacity" min="1" max="999999" value={office.event.capacity ?? undefined} required /></label>
+            <button class="button" type="submit" name="action" value="event-schedule">Save launch and capacity</button>
+          </form>
+        </details>
+        <details>
+          <summary>Schedule ticket releases</summary>
+          {releases?.data?.map((phase) => (
+            <form class="form" method="post">
+              <h3>{categories.find((category) => category.category_id === phase.category_id)?.category_label} · {phase.label}</h3>
+              <input type="hidden" name="action" value="schedule" />
+              <input type="hidden" name="release" value={phase.id} />
+              <label>Opens (UTC) <input type="datetime-local" name="open" value={phase.opens_at ? new Date(phase.opens_at).toISOString().slice(0, 16) : ""} /></label>
+              <label>Closes (UTC) <input type="datetime-local" name="close" value={phase.closes_at ? new Date(phase.closes_at).toISOString().slice(0, 16) : ""} /></label>
+              <button class="button" type="submit">Save release dates</button>
+            </form>
+          ))}
+        </details>
+        <h2>Orders</h2>
+        <form class="form" method="get">
+          <input type="hidden" name="event" value={slug} />
+          <label>Order, attendee, or email <input name="q" maxlength="120" value={query} /></label>
+          <button class="button" type="submit">Search</button>
+        </form>
+        <ul class="review-list">{results.map((order) => (
+          <li class="review-card">
+            <p><strong>{order.confirmation ?? "Reservation"} · {order.first_name} {order.last_name}</strong></p>
+            <p>{order.email} · {order.category.label} · {order.kind} · {order.state} · {order.quantity} tickets</p>
+            {order.state === "paid" && (
+              <>
+                <form method="post">
+                  <input type="hidden" name="order" value={order.id} />
+                  <button class="button" type="submit" name="action" value="resend">Resend confirmation</button>
+                </form>
+                {order.tickets.filter((ticket) => !ticket.checked_in_at).map((ticket) => (
+                  <details><summary>{ticket.attendee}</summary>
+                    <form class="form" method="post">
+                      <input type="hidden" name="ticket" value={ticket.id} />
+                      <label>New attendee name <input name="name" maxlength="120" required /></label>
+                      <button class="button" type="submit" name="action" value="reassign">Reassign ticket</button>
+                    </form>
+                  </details>
+                ))}
+                {order.kind === "paid" && sandboxTicketCheckout() && (
+                  <details><summary>Refund this order</summary>
+                    <form class="form" method="post">
+                      <input type="hidden" name="order" value={order.id} />
+                      <label><input type="checkbox" name="confirm" value="yes" required /> Approve full refund of {formatTicketMoney(orderTotal(order))}</label>
+                      <button class="button" type="submit" name="action" value="refund">Request refund</button>
+                    </form>
+                  </details>
+                )}
+              </>
+            )}
+          </li>
+        ))}</ul>
+        <h2>Category waitlist</h2>
+        <p>{convertedWaitlist?.count ?? 0} paid orders from waitlist invitations</p>
+        {sandboxTicketCheckout() && <details>
+          <summary>Approve an inventory increase and notify the waitlist</summary>
+          <form class="form" method="post">
+            <label>Admission <select name="category">{categories.map((category) => <option value={category.category_id}>{category.category_label}</option>)}</select></label>
+            <label>Additional tickets <input name="quantity" type="number" min="1" max="200" /></label>
+            <label><input name="confirm" type="checkbox" value="yes" required /> Approve the change and send eligible guests a 24-hour purchase link.</label>
+            <button class="button" type="submit" name="action" value="waitlist-batch">Add inventory and notify</button>
+            <button class="button" type="submit" name="action" value="waitlist-retry">Retry pending invitations</button>
+          </form>
+        </details>}
+        <ul>{waiting?.data?.map((row) => <li>{row.name} · {row.email} · {categories.find((c) => c.category_id === row.category_id)?.category_label} · {row.quantity} requested</li>)}</ul>
+        <h2>Audit log</h2>
+        <ul>{audit?.data?.map((row) => <li>{row.created_at} · {row.actor} · {row.action} · {row.target_id}</li>)}</ul>
+      </>
+    )}
+  </HqShell>
+</Base>

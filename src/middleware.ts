@@ -14,11 +14,20 @@ const contentSecurityPolicy = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-export const onRequest = defineMiddleware(async (_context, next) => {
+const sandboxSquare = "https://sandbox.web.squarecdn.com";
+const checkoutPolicy = contentSecurityPolicy
+  .replace("script-src 'self' 'unsafe-inline'", `script-src 'self' 'unsafe-inline' ${sandboxSquare}`)
+  .replace("style-src 'self' 'unsafe-inline'", `style-src 'self' 'unsafe-inline' ${sandboxSquare}`)
+  .replace("connect-src 'self'", `connect-src 'self' ${sandboxSquare} https://pci-connect.squareupsandbox.com`)
+  .replace("font-src 'self'", "font-src 'self' https://square-fonts-production-f.squarecdn.com https://d1g145x70srn7h.cloudfront.net")
+  + `; frame-src ${sandboxSquare}`;
+
+export const onRequest = defineMiddleware(async (context, next) => {
   const response = await next();
-  response.headers.set("Content-Security-Policy", contentSecurityPolicy);
+  response.headers.set("Content-Security-Policy", context.url.pathname === "/tickets/checkout" ? checkoutPolicy : contentSecurityPolicy);
   response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (!response.headers.has("Referrer-Policy")) response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  const camera = context.url.pathname === "/staff/tickets/check-in" ? "camera=(self)" : "camera=()";
+  response.headers.set("Permissions-Policy", `${camera}, microphone=(), geolocation=()`);
   return response;
 });

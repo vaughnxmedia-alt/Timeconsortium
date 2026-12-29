@@ -1,0 +1,58 @@
+---
+export const prerender = false;
+
+import QRCode from "qrcode";
+import Base from "../../../layouts/Base.astro";
+import { eventDate, guestTickets } from "../../../lib/backend/ticket-delivery";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+const token = Astro.params.token ?? "";
+const receipt = await guestTickets(token);
+if (!receipt) Astro.response.status = 404;
+const event = receipt?.order.category.event;
+const tickets = await Promise.all((receipt?.tickets ?? []).map(async (ticket) => ({
+  ...ticket,
+  qr: await QRCode.toDataURL(ticket.qr_token, { width: 224, margin: 3, errorCorrectionLevel: "M" }),
+})));
+---
+
+<Base title="Digital tickets | Timeless Consortium" description="Private digital tickets." path="/tickets" robots="noindex, nofollow">
+  <section class="stack receipt">
+    <h1>{event?.title ?? "Tickets unavailable"}</h1>
+    {receipt && event ? (
+      <>
+        <p>{eventDate(event.starts_at)} · {event.venue}</p>
+        <p>Confirmation {receipt.order.confirmation}</p>
+        {event.arrival_instructions && <p>{event.arrival_instructions}</p>}
+        <div class="receipt-actions">
+          <button class="button" type="button" data-print>Print or save as PDF</button>
+          <a href={`/tickets/receipt/${token}/calendar.ics`}>Add to calendar</a>
+        </div>
+        <div class="pass-list">
+          {tickets.map((ticket) => (
+            <article class="pass">
+              <p class="eyebrow">{receipt.order.category.label}</p>
+              <h2>{ticket.attendee}</h2>
+              <img src={ticket.qr} alt={`Check-in QR code for ${ticket.attendee}`} width="224" height="224" />
+              <p>Present this code at check-in.</p>
+            </article>
+          ))}
+        </div>
+      </>
+    ) : <p>This link does not open an active paid order.</p>}
+  </section>
+</Base>
+
+<script>
+  document.querySelector("[data-print]")?.addEventListener("click", () => window.print());
+</script>
+
+<style>
+  .receipt { padding: clamp(1rem, 5vw, 3rem); }
+  .receipt-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-block: 1rem; }
+  .pass-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+  .pass { border: 1px solid var(--aubergine); padding: 1rem; break-inside: avoid; }
+  .pass img { max-width: 100%; height: auto; }
+  @media print { .receipt-actions { display: none; } }
+</style>

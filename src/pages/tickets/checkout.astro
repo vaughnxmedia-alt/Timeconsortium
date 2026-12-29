@@ -1,0 +1,110 @@
+---
+export const prerender = false;
+
+import Base from "../../layouts/Base.astro";
+import { formatTicketMoney, orderTotal, reservationByToken, reservationCookie, sandboxTicketCheckout } from "../../lib/backend/box-office";
+import { env } from "../../lib/backend/env";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+const token = Astro.cookies.get(reservationCookie)?.value ?? "";
+const order = await reservationByToken(token);
+const canPay = sandboxTicketCheckout() && order?.state === "held" && Date.parse(order.expires_at) > Date.now();
+---
+
+<Base title="Secure checkout | Timeless Consortium" description="Private ticket checkout." path="/tickets/checkout" robots="noindex, nofollow">
+  <section class="checkout stack">
+    <h1>Secure checkout</h1>
+    {!order ? <p>Your reservation is unavailable. <a href="/tickets">View tickets</a>.</p> : (
+      <>
+        <dl class="summary">
+          <div><dt>Tickets ({order.quantity} × {formatTicketMoney(order.unit_cents)})</dt><dd>{formatTicketMoney(order.unit_cents * order.quantity)}</dd></div>
+          <div><dt>Taxes</dt><dd>{formatTicketMoney(order.tax_cents)}</dd></div>
+          <div><dt>Processing fees</dt><dd>{formatTicketMoney(order.customer_fee_cents)}</dd></div>
+          <div><dt>Total</dt><dd>{formatTicketMoney(orderTotal(order))} USD</dd></div>
+        </dl>
+        {canPay ? (
+          <>
+            <p>Square sandbox checkout. Use a test card.</p>
+            <p data-expiry={order.expires_at}>Your tickets are held until {new Date(order.expires_at).toLocaleTimeString("en-US", { timeZone: "America/Chicago", timeZoneName: "short" })}.</p>
+            <form method="post" action="/tickets/charge" class="form" data-card-form
+              data-application={env("SQUARE_APPLICATION_ID")} data-location={env("SQUARE_LOCATION_ID")}
+              data-amount={(orderTotal(order) / 100).toFixed(2)}
+              data-first={order.first_name} data-last={order.last_name} data-email={order.email} data-phone={order.phone}>
+              <div id="square-card"></div>
+              <input type="hidden" name="source" />
+              <p role="status" data-payment-status></p>
+              <button class="button" type="submit" disabled>Pay {formatTicketMoney(orderTotal(order))}</button>
+            </form>
+            <script is:inline src="https://sandbox.web.squarecdn.com/v1/square.js"></script>
+          </>
+        ) : order.state === "paid" ? (
+          <p>Payment confirmed. <a href={`/tickets/receipt/${token}`}>View your tickets</a>.</p>
+        ) : order.state === "processing" ? (
+          <p>Awaiting payment confirmation. <a href="/tickets/checkout">Check payment status</a>.</p>
+        ) : <p>This reservation can no longer be paid. <a href="/tickets">Return to tickets</a>.</p>}
+      </>
+    )}
+  </section>
+</Base>
+
+<script>
+  type SquareCard = {
+    attach(selector: string): Promise<void>;
+    tokenize(details: Record<string, unknown>): Promise<{ status: string; token?: string }>;
+  };
+  const form = document.querySelector<HTMLFormElement>("[data-card-form]");
+  const status = form?.querySelector<HTMLElement>("[data-payment-status]");
+  const pay = form?.querySelector<HTMLButtonElement>("button");
+  const source = form?.querySelector<HTMLInputElement>("[name=source]");
+  const expiry = Date.parse(document.querySelector<HTMLElement>("[data-expiry]")?.dataset.expiry ?? "");
+  if (form && status && pay && source) {
+    const square = (window as Window & {
+      Square?: { payments(id: string, location: string): { card(): Promise<SquareCard> } };
+    }).Square;
+    const expired = () => Date.now() >= expiry;
+    try {
+      if (!square) throw new Error("Square SDK unavailable");
+      const card = await square.payments(form.dataset.application ?? "", form.dataset.location ?? "").card();
+      await card.attach("#square-card");
+      pay.disabled = expired();
+      window.setTimeout(() => {
+        pay.disabled = true;
+        status.textContent = "This reservation has expired.";
+      }, Math.max(0, expiry - Date.now()));
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (pay.disabled || expired()) return;
+        pay.disabled = true;
+        status.textContent = "Preparing secure payment…";
+        try {
+          const result = await card.tokenize({
+            amount: form.dataset.amount,
+            currencyCode: "USD",
+            intent: "CHARGE",
+            customerInitiated: true,
+            sellerKeyedIn: false,
+            billingContact: {
+              givenName: form.dataset.first, familyName: form.dataset.last,
+              email: form.dataset.email, phone: form.dataset.phone, countryCode: "US",
+            },
+          });
+          if (expired() || result.status !== "OK" || !result.token) throw new Error("Card token unavailable");
+          source.value = result.token;
+          form.submit();
+        } catch {
+          status.textContent = expired() ? "This reservation has expired." : "Check your card details and try again.";
+          pay.disabled = expired();
+        }
+      });
+    } catch {
+      status.textContent = "Secure card checkout is temporarily unavailable.";
+    }
+  }
+</script>
+
+<style>
+  .checkout { max-width: 42rem; padding: clamp(1rem, 5vw, 3rem); }
+  .summary div { display: flex; justify-content: space-between; gap: 1rem; padding-block: 0.5rem; border-bottom: 1px solid currentColor; }
+  .summary dd { margin: 0; white-space: nowrap; }
+</style>

@@ -44,6 +44,9 @@ function money(cents: number) {
   <HqShell member={member} path="/staff/tickets">
     <EventBar current="tickets" />
     <h1 class="hq-title">Tickets</h1>
+      <p><a href="/staff/tickets/check-in">Event check-in</a>
+        {member.role === "owner" && <span> · <a href="/staff/tickets/box-office">Box office</a></span>}
+      </p>
       {error && <p class="form-error" role="alert">{error}</p>}
       {
         squareReady ? (
