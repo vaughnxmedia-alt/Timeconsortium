@@ -21,6 +21,7 @@ for (const file of ["astro.config.mjs", "tsconfig.json", "package.json", "src"])
 }
 for (const directory of ["node_modules", "public"]) symlinkSync(join(project, directory), join(fixture, directory), "dir");
 const serve = process.argv.includes("--serve");
+const hqOnly = process.argv.includes("--hq-only");
 const port = Number(process.env.E2E_PORT ?? 4391);
 const mockPort = port + 1;
 if (!Number.isInteger(port) || port < 1024 || mockPort > 65535) throw new Error("E2E_PORT must allow two adjacent non-privileged ports.");
@@ -200,41 +201,43 @@ try {
   assert.equal(receipt.match(/data:image\/png;base64/g).length, 2);
   step("one charge, one email, two QR tickets");
 
-  const other = client();
-  await other.post("/api/tickets/reserve", order());
-  assert.equal((await other.post("/api/tickets/pay", { source: "cnon:card-nonce-declined" })).status, "failed");
-  assert.match(await other.html("/tickets/checkout"), /declined/);
-  step("declined payment releases tickets");
+  async function reconcilePayments() {
+    const other = client();
+    await other.post("/api/tickets/reserve", order());
+    assert.equal((await other.post("/api/tickets/pay", { source: "cnon:card-nonce-declined" })).status, "failed");
+    assert.match(await other.html("/tickets/checkout"), /declined/);
+    step("declined payment releases tickets");
 
-  mode.lose = true;
-  await other.post("/api/tickets/reserve", order({ quantity: 1 }));
-  assert.equal((await other.post("/api/tickets/pay", { source: "cnon:card-nonce-ok" })).status, "processing");
-  mode.lose = false;
-  const lost = [...payments.values()].at(-1);
-  const event = { type: "payment.created", data: { object: { payment: lost } } };
-  assert.equal((await hook(event, "wrong")).status, 401);
-  assert.equal((await hook(event)).status, 200);
-  assert.equal((await hook({ ...event, type: "payment.updated" })).status, 200);
-  assert.equal((await (await other.get("/api/tickets/hold")).json()).status, "paid");
-  assert.equal(mail.length, 2);
-  step("signed webhook settles an uncertain payment once");
+    mode.lose = true;
+    await other.post("/api/tickets/reserve", order({ quantity: 1 }));
+    assert.equal((await other.post("/api/tickets/pay", { source: "cnon:card-nonce-ok" })).status, "processing");
+    mode.lose = false;
+    const lost = [...payments.values()].at(-1);
+    const event = { type: "payment.created", data: { object: { payment: lost } } };
+    assert.equal((await hook(event, "wrong")).status, 401);
+    assert.equal((await hook(event)).status, 200);
+    assert.equal((await hook({ ...event, type: "payment.updated" })).status, 200);
+    assert.equal((await (await other.get("/api/tickets/hold")).json()).status, "paid");
+    assert.equal(mail.length, 2);
+    step("signed webhook settles an uncertain payment once");
 
-  const third = client();
-  mode.lose = mode.hide = true;
-  await third.post("/api/tickets/reserve", order({ quantity: 1 }));
-  await third.post("/api/tickets/pay", { source: "cnon:card-nonce-ok" });
-  mode.lose = false;
-  await db.sql("update ticketing_orders set processing_at = now() - interval '1 minute' where status = 'processing'");
-  assert.equal((await fetch(`${base}/api/tickets/cron`)).status, 401);
-  mode.mailDown = true;
-  await fetch(`${base}/api/tickets/cron`, { headers: { authorization: "Bearer local-cron-secret-value" } });
-  mode.mailDown = mode.hide = false;
-  assert.equal(payments.size, 3);
-  assert.equal((await (await third.get("/api/tickets/hold")).json()).status, "paid");
-  await db.sql("update ticketing_emails set claimed_at = now() - interval '1 hour' where status = 'failed'");
-  await fetch(`${base}/api/tickets/cron`, { headers: { authorization: "Bearer local-cron-secret-value" } });
-  assert.equal(mail.length, 3);
-  step("reconciliation replays safely and failed email is retried");
+    const third = client();
+    mode.lose = mode.hide = true;
+    await third.post("/api/tickets/reserve", order({ quantity: 1 }));
+    await third.post("/api/tickets/pay", { source: "cnon:card-nonce-ok" });
+    mode.lose = false;
+    await db.sql("update ticketing_orders set processing_at = now() - interval '1 minute' where status = 'processing'");
+    assert.equal((await fetch(`${base}/api/tickets/cron`)).status, 401);
+    mode.mailDown = true;
+    await fetch(`${base}/api/tickets/cron`, { headers: { authorization: "Bearer local-cron-secret-value" } });
+    mode.mailDown = mode.hide = false;
+    assert.equal(payments.size, 3);
+    assert.equal((await (await third.get("/api/tickets/hold")).json()).status, "paid");
+    await db.sql("update ticketing_emails set claimed_at = now() - interval '1 hour' where status = 'failed'");
+    await fetch(`${base}/api/tickets/cron`, { headers: { authorization: "Bearer local-cron-secret-value" } });
+    assert.equal(mail.length, 3);
+    step("reconciliation replays safely and failed email is retried");
+  }
 
   const staff = client();
   assert.equal((await staff.post("/api/staff-checkin", { code: "x" })).http, 401);
@@ -260,7 +263,7 @@ try {
   step("SEO auth, scope, public markup and redirect");
 
   const desk = await staff.html("/staff/tickets");
-  assert.ok(desk.includes("$160") && desk.includes("Ada Guest"));
+  assert.ok(desk.includes("$80") && desk.includes("Ada Guest"));
   const act = (data) => staff.form("/api/staff-ticketing", data);
   const paid = await db.rpc("get_order", { p_env: "sandbox", p_token: token });
   assert.equal((await staff.post("/api/staff-checkin", { code: paid.passes[0].code })).result, "checked_in");
@@ -289,6 +292,9 @@ try {
   assert.equal((await db.sql("select row_count from public.hq_audience_export_audit"))[0].row_count, 1);
   assert.match(await staff.html("/staff/audience/waitlist?event=reverie-and-ember&source=ga"), /csv-test@example.com/);
   step("staff dashboard, check-in, and export");
+  if (hqOnly) await shutdown(0);
+  await reconcilePayments();
+  assert.match(await staff.html("/staff/tickets"), /\$160/);
 
   assert.match(await act({ intent: "allocate", kind: "sponsor", category: "vip", quantity: "2", firstName: "Sam", lastName: "Sponsor", email: "sam@example.com" }), /done=allocate/);
   mode.refundStatus = "PENDING";

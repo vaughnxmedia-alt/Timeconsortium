@@ -1,7 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { env } from "../backend/env";
 import { listDeskEvents } from "../backend/events";
-import { recipientMap } from "../marketing/core.mjs";
 import { lane, readConfig } from "../ticketing/db";
 
 export type AudienceSegment = { id: string; name: string; description: string };
@@ -81,6 +80,7 @@ async function unsuppressed(addresses: string[]): Promise<string[]> {
   const environment = lane();
   const key = env(environment === "production" ? "MARKETING_ADDRESS_KEY" : "MARKETING_SANDBOX_ADDRESS_KEY");
   const configured = key.length >= 32;
+  const { recipientMap } = await import("../marketing/core.mjs");
   const candidates: Map<string, string> = recipientMap(addresses, environment, configured ? key : "unconfigured");
   const retained = await rpc<string[]>("hq_audience_unsuppressed", {
     p_keys: [...candidates.keys()],

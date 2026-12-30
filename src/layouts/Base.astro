@@ -2,23 +2,29 @@
 import "../styles/global.css";
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
-import EventSchema from "../components/EventSchema.astro";
 import VisitorConsent from "../components/VisitorConsent.astro";
 import { site, tickets } from "../config/site";
 import { publicDocument } from "../lib/analytics/model.mjs";
+import { pageMetadata } from "../lib/seo/policy.mjs";
 
 interface Props {
   title: string;
   description: string;
   path: string;
-  eventSchema?: boolean;
   robots?: string;
   hq?: boolean;
 }
 
-const { title, description, path, eventSchema = false, robots, hq = false } = Astro.props;
-const canonical = new URL(path, site.url).href;
-const image = new URL(site.shareImage, site.url).href;
+const { title, description, path, robots, hq = false } = Astro.props;
+const meta = pageMetadata({
+  path,
+  title,
+  description,
+  robots,
+  nonProduction: Boolean(process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production"),
+  image: site.shareImage,
+  imageAlt: site.shareImageAlt,
+});
 ---
 
 <!doctype html>
@@ -33,8 +39,8 @@ const image = new URL(site.shareImage, site.url).href;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    {robots && <meta name="robots" content={robots} />}
-    <link rel="canonical" href={canonical} />
+    {meta.robots && <meta name="robots" content={meta.robots} />}
+    <link rel="canonical" href={meta.canonical} />
     <meta name="theme-color" content="#151313" />
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -42,17 +48,16 @@ const image = new URL(site.shareImage, site.url).href;
     <meta property="og:site_name" content={site.name} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={image} />
-    <meta property="og:image:alt" content={site.shareImageAlt} />
+    <meta property="og:url" content={meta.canonical} />
+    <meta property="og:image" content={meta.image} />
+    <meta property="og:image:alt" content={meta.imageAlt} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content={image} />
-    <meta name="twitter:image:alt" content={site.shareImageAlt} />
-    {eventSchema && <EventSchema />}
+    <meta name="twitter:image" content={meta.image} />
+    <meta name="twitter:image:alt" content={meta.imageAlt} />
   </head>
   <body class={hq ? "hq-body" : undefined}>
     <a class="skip" href="#main">Skip to content</a>

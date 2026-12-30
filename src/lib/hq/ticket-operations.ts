@@ -29,6 +29,7 @@ export async function loadTicketReport(event: string | null) {
 export async function loadLegacyOrders(event: string | null) {
   // The legacy ledger is not partitioned and counts toward production occupancy only.
   if (!hasReverieData(event) || lane() !== "production") return [] as TicketOrder[];
+  if (!databaseConfigured()) throw new Error("The live legacy order ledger is unavailable.");
   const { listTicketOrders } = await import("../backend/orders");
   return listTicketOrders();
 }

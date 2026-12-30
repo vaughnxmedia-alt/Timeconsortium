@@ -6,14 +6,12 @@ import EventBar from "../../../components/EventBar.astro";
 import HqSeries from "../../../components/HqSeries.astro";
 import TicketDesk from "../../../components/TicketDesk.astro";
 import HqShell from "../../../components/HqShell.astro";
-import { ticketSummary } from "../../../lib/backend/orders";
-import { squareConfigured } from "../../../lib/backend/square";
 import { isStaff } from "../../../lib/backend/staff";
+import { summarizeTickets } from "../../../lib/backend/ticket-math.mjs";
 import { weekOf, weekStarts } from "../../../lib/backend/weeks.mjs";
 import { reverieSlug } from "../../../lib/hq/navigation.mjs";
 import { eventUrl, hasReverieData, hqEvent, loadLegacyOrders, privateHeaders } from "../../../lib/hq/ticket-operations";
 import { lane } from "../../../lib/ticketing/db";
-import { takeError } from "../../../lib/vendor/server";
 
 privateHeaders(Astro.response.headers);
 
@@ -27,9 +25,10 @@ const supported = hasReverieData(event);
 const legacy = supported && lane() === "production";
 const recorded = legacy ? await loadLegacyOrders(event).catch(() => null) : [];
 const orders = recorded ?? [];
-const summary = ticketSummary(orders);
-const error = takeError(Astro.cookies);
-const squareReady = squareConfigured();
+const summary = summarizeTickets(orders);
+const error = supported ? Astro.cookies.get("staff_error")?.value : undefined;
+if (error) Astro.cookies.delete("staff_error", { path: "/staff" });
+const squareReady = legacy && (await import("../../../lib/backend/square")).squareConfigured();
 const weeks = weekStarts();
 const sold = weeks.map((week) =>
   orders

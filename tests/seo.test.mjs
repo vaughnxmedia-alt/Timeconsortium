@@ -1,7 +1,11 @@
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { generateKeyPairSync } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
+import sitemap from "@astrojs/sitemap";
 import { auditSite, inspectPage, inspectRobots } from "../src/lib/seo/audit.mjs";
 import { eligibleEventOffers, eventJsonLd, serializeJsonLd } from "../src/lib/seo/metadata.mjs";
 import {
@@ -99,6 +103,42 @@ test("robots and dashboard routes reflect the published policy", async () => {
   for (const section of Object.keys(SEO_SECTIONS).filter((item) => item !== "overview")) assert.equal(seoSection(section), section);
   assert.equal(seoSection("__proto__"), null);
   assert.equal(seoSection("search/extra"), null);
+});
+
+test("Astro sitemap emits each approved canonical exactly once and excludes private and preview pages", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "tc-sitemap-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const approved = PUBLIC_PAGES.map(({ path }) => canonicalUrl(path));
+  const { hooks } = sitemap({ filter: isPublicSitemapUrl, customPages: approved });
+  const logger = { info() {}, warn: (warning) => assert.fail(warning) };
+  await hooks["astro:config:done"]({ config: { site: SITE_ORIGIN, base: "/", trailingSlash: "never", build: { format: "directory" } } });
+  hooks["astro:routes:resolved"]({ routes: [] });
+  await hooks["astro:build:done"]({
+    dir: pathToFileURL(dir), logger,
+    pages: ["/", "/about", "/staff/seo", "/tickets", "/tickets/order/private", "/the-evening"].map((pathname) => ({ pathname })),
+  });
+  const index = await readFile(join(dir, "sitemap-index.xml"), "utf8");
+  assert.match(index, /https:\/\/www\.timelessconsortium\.com\/sitemap-0\.xml/);
+  const child = await readFile(join(dir, "sitemap-0.xml"), "utf8");
+  assert.deepEqual([...child.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]).sort(), [...approved].sort());
+});
+
+test("Astro sitemap emits each approved canonical exactly once and excludes private and preview pages", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "tc-sitemap-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const approved = PUBLIC_PAGES.map(({ path }) => canonicalUrl(path));
+  const { hooks } = sitemap({ filter: isPublicSitemapUrl, customPages: approved });
+  const logger = { info() {}, warn: (warning) => assert.fail(warning) };
+  await hooks["astro:config:done"]({ config: { site: SITE_ORIGIN, base: "/", trailingSlash: "never", build: { format: "directory" } } });
+  hooks["astro:routes:resolved"]({ routes: [] });
+  await hooks["astro:build:done"]({
+    dir: pathToFileURL(dir), logger,
+    pages: ["/", "/about", "/staff/seo", "/tickets", "/tickets/order/private", "/the-evening"].map((pathname) => ({ pathname })),
+  });
+  const index = await readFile(join(dir, "sitemap-index.xml"), "utf8");
+  assert.match(index, /https:\/\/www\.timelessconsortium\.com\/sitemap-0\.xml/);
+  const child = await readFile(join(dir, "sitemap-0.xml"), "utf8");
+  assert.deepEqual([...child.matchAll(/<loc>(.*?)<\/loc>/g)].map((match) => match[1]).sort(), [...approved].sort());
 });
 
 test("site audit uses allowlisted public probes, flags unexpected sitemap entries, and never follows redirects", async () => {
