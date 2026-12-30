@@ -88,13 +88,16 @@ const blockers = gate.checks.filter((check) => check.required && !check.ok).leng
           <article>
             <p>Gross ticket revenue</p>
             <strong>{money(totals.grossCents)}</strong>
-            <span>{money(totals.refundedCents)} refunded · {money(totals.netCents)} after refunds</span>
+            <span>{money(totals.taxCents)} sales tax included</span>
+            <span>{money(totals.processingFeeCents)} processing fees · {money(totals.refundedCents)} refunded</span>
+            <span>{money(totals.netCents)} net revenue</span>
           </article>
           <article>
             <p>Complimentary &amp; sponsor</p>
             <strong>{occ.complimentary + occ.sponsor}</strong>
             <span>{occ.complimentary} complimentary · {occ.sponsor} sponsor</span>
             <span>{settings.venue_capacity ? `${freeLeft} left of ${settings.venue_capacity} capacity` : "Venue capacity not set"}</span>
+            <span>{settings.capacity_confirmed ? "Capacity confirmed" : "Capacity awaiting confirmation"}</span>
           </article>
           <article>
             <p>Checked in</p>
@@ -253,19 +256,29 @@ const blockers = gate.checks.filter((check) => check.required && !check.ok).leng
               </ul>
               <div class="tk-actions">
                 <form method="post" action="/api/staff-ticketing"><input type="hidden" name="intent" value="email_test" /><button class="button button-small" type="submit">Send test email</button></form>
-                {!settings.approved_at && <form method="post" action="/api/staff-ticketing" data-confirm="Approve these settings for live ticket sales?"><input type="hidden" name="intent" value="approve" /><button class="button button-small tk-primary" type="submit">Approve sales</button></form>}
                 {settings.approved_at && <form method="post" action="/api/staff-ticketing"><input type="hidden" name="intent" value={settings.paused ? "resume" : "pause"} /><button class="button button-small" type="submit">{settings.paused ? "Resume sales" : "Pause sales"}</button></form>}
               </div>
-              {settings.approved_at && <p class="tk-muted">Approved by {settings.approved_by} on {when(settings.approved_at)}.{!test && " Saving changes withdraws approval."}</p>}
+              <p class="tk-muted">Policy version {settings.policy_version}.{settings.approved_at ? ` Approved by ${settings.approved_by} on ${when(settings.approved_at)} as version ${settings.approved_policy_version}.` : " Awaiting administrator confirmation."}{!test && settings.approved_at ? " Saving changes withdraws approval." : ""}</p>
+              {!settings.approved_at && (
+                <form class="form" method="post" action="/api/staff-ticketing" data-confirm="Approve these confirmed settings for live ticket sales?">
+                  <input type="hidden" name="intent" value="approve" />
+                  <label class="check"><input type="checkbox" name="confirm_capacity" required /> I confirm the venue capacity of {settings.venue_capacity ?? "the saved limit"} at {settings.venue_name}.</label>
+                  <label class="check"><input type="checkbox" name="confirm_policies" required /> I confirm the ticket terms and refund policy.</label>
+                  <label class="check"><input type="checkbox" name="confirm_tax" required /> I confirm the tax-inclusive {(settings.tax_rate_bps / 100).toFixed(2)}% sales tax treatment.</label>
+                  <button class="button button-small tk-primary" type="submit">Approve sales</button>
+                </form>
+              )}
               <form class="form" method="post" action="/api/staff-ticketing">
                 <input type="hidden" name="intent" value="save" />
+                <p class="tk-muted">{settings.venue_name}. Proposed maximum capacity is {settings.venue_capacity ?? 250}, pending confirmation of the event layout and permitted occupancy. Paid inventory is {settings.paid_ga_inventory} General Admission and {settings.paid_vip_inventory} VIP. The remaining {settings.reserved_allocation} spaces are reserved for sponsors, complimentary guests, Makers, media, staff, and production. Ticket issuance cannot exceed the saved venue capacity.</p>
                 <div class="tk-pair">
-                  <div class="field"><label for="c-cap">Total venue capacity</label><input id="c-cap" name="venue_capacity" type="number" min="200" value={settings.venue_capacity ?? ""} /></div>
+                  <div class="field"><label for="c-cap">Proposed venue capacity</label><input id="c-cap" name="venue_capacity" type="number" min="200" value={settings.venue_capacity ?? ""} /></div>
                   <div class="field"><label for="c-max">Max tickets per order</label><input id="c-max" name="max_per_order" type="number" min="1" max="20" value={settings.max_per_order} required /></div>
                 </div>
                 <div class="field"><label for="c-terms">Ticket terms</label><textarea id="c-terms" name="checkout_terms" maxlength="5000">{settings.checkout_terms}</textarea></div>
                 <div class="field"><label for="c-refund">Refund policy</label><textarea id="c-refund" name="refund_policy" maxlength="3000">{settings.refund_policy}</textarea></div>
-                <div class="field"><label for="c-tax">Confirmed tax treatment (internal)</label><textarea id="c-tax" name="tax_treatment" maxlength="1000" placeholder="Buyers pay the listed price. Record how tax is handled and who confirmed it.">{settings.tax_treatment}</textarea></div>
+                <div class="field"><label for="c-tax">Tax treatment</label><textarea id="c-tax" name="tax_treatment" maxlength="2000">{settings.tax_treatment}</textarea></div>
+                <p class="tk-muted">Advertised prices stay tax-inclusive. Saving records the draft and leaves capacity, policies, and tax unconfirmed until approval.</p>
                 <div class="field"><label for="c-arrival">Arrival instructions</label><textarea id="c-arrival" name="arrival_instructions" maxlength="2000">{settings.arrival_instructions}</textarea></div>
                 <button class="button" type="submit">Save settings</button>
               </form>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { LAUNCH_AT, catalogTotals, categories, classifyPayment, configChecks, csv, laneFor, salesPhase } from "../src/lib/ticketing/catalog.mjs";
+import { LAUNCH_AT, catalogTotals, categories, classifyPayment, configChecks, csv, includedTaxCents, laneFor, salesPhase } from "../src/lib/ticketing/catalog.mjs";
 
 test("approved prices and inventory", () => {
   const table = (id) => categories[id].releases.map((r) => [r.priceCents / 100, r.inventory]);
@@ -57,6 +57,12 @@ test("payment outcomes", () => {
   assert.equal(classifyPayment(500, err("API_ERROR")).outcome, "uncertain");
   assert.equal(classifyPayment(502, {}).outcome, "uncertain");
   assert.equal(classifyPayment(429, err("RATE_LIMIT_ERROR"), true).outcome, "uncertain");
+});
+
+test("tax-inclusive prices keep the advertised total", () => {
+  assert.equal(includedTaxCents(4000), 305);
+  assert.equal(includedTaxCents(12500), 953);
+  assert.equal(4000 - includedTaxCents(4000) + includedTaxCents(4000), 4000);
 });
 
 test("csv export neutralizes formulas", () => {

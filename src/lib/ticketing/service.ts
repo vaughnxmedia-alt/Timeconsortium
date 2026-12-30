@@ -3,7 +3,7 @@ import { env } from "../backend/env";
 import { configChecks, findRelease, isCategory, salesPhase, settingsChecks } from "./catalog.mjs";
 import { databaseConfigured, lane, loadState, orderById, orderByToken, readConfig, rpc, type Lane, type Order, type Result, type State } from "./db";
 import { emailConfigured, flushEmails, verifyResend } from "./email";
-import { TICKET_NOTE_PREFIX, charge, createRefund, findPayment, getPayment, getRefund, locationId, squareReady, verifySquare, type Outcome, type SquarePayment, type SquareRefund } from "./square";
+import { TICKET_NOTE_PREFIX, charge, createRefund, findPayment, getPayment, getRefund, locationId, processingFeeCents, squareReady, verifySquare, type Outcome, type SquarePayment, type SquareRefund } from "./square";
 
 export type Check = { id: string; label: string; ok: boolean; required: boolean };
 export type Gate = { lane: Lane; phase: "upcoming" | "open" | "closed" | "ended"; checks: Check[]; state: State | null };
@@ -96,7 +96,7 @@ export async function reserve(input: Record<string, unknown>, previousToken: str
   if (!firstName || !lastName) return { ok: false, code: "invalid", message: "Enter your first and last name." };
   if (!email) return { ok: false, code: "invalid", message: "Enter a valid email address." };
   if (!phone) return { ok: false, code: "invalid", message: "Enter a valid phone number." };
-  if (input.acceptTerms !== true) return { ok: false, code: "invalid", message: "Please accept the ticket terms." };
+  if (input.acceptTerms !== true) return { ok: false, code: "invalid", message: "Please accept the ticket terms and refund policy." };
   if (!/^[A-Za-z0-9-]{16,64}$/.test(requestKey)) return { ok: false, code: "invalid", message: messages.invalid };
   if (input.unitCents !== release.priceCents) return { ok: false, code: "price_changed", message: messages.price_changed };
 
@@ -133,10 +133,11 @@ async function confirm(order: Order, payment: SquarePayment) {
       currency: payment.amount_money?.currency,
       order_id: payment.order_id ?? "",
       receipt_url: payment.receipt_url ?? "",
+      processing_fee_cents: matches ? processingFeeCents(payment) : 0,
     },
   });
   if (!result.ok) console.error("Ticket payment needs review", order.reference, result.code);
-  else await flushEmails({ order: order.id });
+  else if (!result.duplicate) await flushEmails({ order: order.id });
   return result;
 }
 
@@ -271,6 +272,8 @@ export async function handleWebhook(event: WebhookEvent): Promise<boolean> {
     const outcome = fromPayment(verified);
     if (order.status === "processing" || (outcome.outcome === "completed" && order.square_payment_id !== verified.id)) {
       await settle(order, outcome);
+    } else if (order.status === "paid" && verified.status === "COMPLETED" && order.square_payment_id === verified.id) {
+      await confirm(order, verified);
     } else if (order.mail?.status === "pending") {
       await flushEmails({ order: order.id });
     }

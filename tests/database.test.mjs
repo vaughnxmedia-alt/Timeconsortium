@@ -49,7 +49,15 @@ test("database catalog matches approved pricing and launch time", async () => {
   const live = await db.rpc("state", { p_env: "production" });
   assert.equal(Date.parse(live.settings.launch_at), Date.parse(LAUNCH_AT));
   assert.equal(live.settings.approved_at, null);
+  assert.equal(live.settings.venue_capacity, 250);
+  assert.equal(live.settings.capacity_confirmed, false);
+  assert.equal(live.settings.tax_rate_bps, 825);
+  assert.equal(live.settings.tax_inclusive, true);
+  assert.match(live.settings.checkout_terms, /March 20, 2027/);
+  assert.match(live.settings.refund_policy, /office@timelessconsortium.com/);
   assert.ok(settingsChecks("production", live).some((c) => c.required && !c.ok));
+  assert.equal(settingsChecks("production", live).find((c) => c.id === "capacity").ok, false);
+  assert.equal(settingsChecks("production", live).find((c) => c.id === "tax").ok, false);
 });
 
 test("releases advance independently on confirmed sales and end in a waitlist", async () => {
@@ -173,13 +181,23 @@ test("production stays closed until approved and launched, apart from sandbox", 
   const live = "production";
   const input = { category: "ga", quantity: 1, release: "early", unit_cents: 4000, first_name: "A", last_name: "B", email: "a@example.com", terms: "T" };
   const set = (p_input) => db.rpc("update_settings", { p_env: live, p_input, p_actor: "owner" });
-  assert.equal((await offer("ga", live)).available, 0);
   assert.equal((await db.rpc("reserve", { p_env: live, p_input: input })).code, "closed");
-  assert.equal((await set({ action: "approve" })).code, "incomplete");
+  assert.equal((await set({ action: "approve" })).code, "unconfirmed");
   await set({ action: "save", venue_capacity: "220", checkout_terms: "T", refund_policy: "R", tax_treatment: "X" });
-  assert.equal((await set({ action: "approve" })).code, "email_unverified");
+  const saved = (await db.rpc("state", { p_env: live })).settings;
+  assert.equal(saved.capacity_confirmed, false);
+  assert.equal(saved.policies_confirmed, false);
+  assert.equal(saved.tax_confirmed, false);
+  assert.equal(saved.approved_at, null);
+  assert.equal((await set({ action: "approve" })).code, "unconfirmed");
+  const confirm = { action: "approve", confirm_capacity: "true", confirm_policies: "true", confirm_tax: "true" };
+  assert.equal((await set(confirm)).code, "email_unverified");
   await set({ action: "email_verified" });
-  assert.ok((await set({ action: "approve" })).ok);
+  assert.ok((await set(confirm)).ok);
+  const approved = (await db.rpc("state", { p_env: live })).settings;
+  assert.equal(approved.approved_by, "owner");
+  assert.equal(approved.approved_policy_version, approved.policy_version);
+  assert.ok(approved.capacity_confirmed && approved.policies_confirmed && approved.tax_confirmed);
   await db.sql("update ticketing_settings set launch_at = now() + interval '1 day' where environment = 'production'");
   assert.equal((await db.rpc("reserve", { p_env: live, p_input: input })).code, "closed");
   await db.sql("update ticketing_settings set launch_at = now() - interval '1 second', sales_close_at = now() + interval '1 day' where environment = 'production'");

@@ -10,7 +10,7 @@ Only the Vercel Production deployment uses live inventory. Every other deploymen
 
 ## Database
 
-Apply `supabase/migrations/20261230160000_ticketing_engine.sql` once. It only adds `ticketing_*` tables and functions.
+Apply `supabase/migrations/20261230160000_ticketing_engine.sql` and `supabase/migrations/20261230180000_event_policies.sql`. They only add `ticketing_*` tables, columns, and functions.
 
 ## Preview (sandbox)
 
@@ -26,7 +26,7 @@ Sandbox checkout confirms payments directly with Square, so a webhook is optiona
 
 1. Set `SQUARE_ENVIRONMENT=production`, `SQUARE_APPLICATION_ID`, `SQUARE_ACCESS_TOKEN`, `SQUARE_LOCATION_ID`, the Supabase and Resend values, `CRON_SECRET`, and `TICKETS_SALES_APPROVED=true`.
 2. Subscribe a Square webhook at `https://www.timelessconsortium.com/api/square-webhook` to `payment.created`, `payment.updated`, `refund.created`, and `refund.updated`. Set `SQUARE_WEBHOOK_SIGNATURE_KEY` and `SQUARE_WEBHOOK_NOTIFICATION_URL`.
-3. In `/staff/tickets`, the owner saves venue capacity, ticket terms, refund policy, tax treatment, and arrival instructions, sends a test email, and approves sales.
+3. In `/staff/tickets`, the owner reviews the saved venue capacity, ticket terms, refund policy, and tax treatment, sends a test email, confirms each requirement, and approves sales. Saving a draft does not mark those requirements confirmed.
 
 Sales open at January 1, 2027, 12:00 AM CST only when every required check passes. Otherwise the signup form stays in place.
 

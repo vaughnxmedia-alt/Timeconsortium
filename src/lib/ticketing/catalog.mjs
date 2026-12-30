@@ -64,6 +64,17 @@ export function catalogMatches(rows) {
   });
 }
 
+export const TAX_RATE_BPS = 825;
+export const TAX_INCLUDED_NOTICE =
+  "Applicable sales tax is included in the advertised ticket price. No additional sales tax or processing fees are added.";
+
+export function includedTaxCents(totalCents, rateBps = TAX_RATE_BPS) {
+  const total = Number(totalCents) || 0;
+  const rate = Number(rateBps) || 0;
+  if (total <= 0 || rate <= 0) return 0;
+  return Math.round((total * rate) / (10000 + rate));
+}
+
 export function money(cents) {
   const whole = cents % 100 === 0;
   return new Intl.NumberFormat("en-US", {
@@ -155,9 +166,9 @@ export function settingsChecks(lane, state) {
   ];
   if (!s) return checks;
   checks.push(
-    { id: "capacity", label: "Venue capacity set (200 or more)", ok: Number(s.venue_capacity) >= 200, required: true },
-    { id: "terms", label: "Ticket terms and refund policy", ok: Boolean(s.checkout_terms && s.refund_policy), required: true },
-    { id: "tax", label: "Tax treatment confirmed", ok: Boolean(s.tax_treatment), required: true },
+    { id: "capacity", label: "Venue capacity confirmed (200 or more)", ok: Number(s.venue_capacity) >= 200 && Boolean(s.capacity_confirmed), required: true },
+    { id: "terms", label: "Ticket terms and refund policy confirmed", ok: Boolean(s.checkout_terms && s.refund_policy && s.policies_confirmed), required: true },
+    { id: "tax", label: "Tax treatment confirmed", ok: Boolean(s.tax_treatment && s.tax_confirmed && s.tax_inclusive), required: true },
     { id: "arrival", label: "Arrival instructions", ok: Boolean(s.arrival_instructions), required: false },
   );
   if (lane === "production") {
@@ -249,12 +260,16 @@ export function summarize(orders) {
   const passes = active.flatMap((order) => order.passes ?? []).filter((pass) => pass.status !== "void");
   const grossCents = sum(paid, (o) => o.total_cents);
   const refundedCents = sum(paid, (o) => o.refunded_cents);
+  const taxCents = sum(paid, (o) => Number(o.tax_cents) || includedTaxCents(o.total_cents));
+  const processingFeeCents = sum(paid, (o) => Number(o.processing_fee_cents) || 0);
   return {
     byCategory,
     sold: byCategory.ga.sold + byCategory.vip.sold,
     grossCents,
+    taxCents,
+    processingFeeCents,
     refundedCents,
-    netCents: grossCents - refundedCents,
+    netCents: grossCents - refundedCents - processingFeeCents,
     checkedIn: passes.filter((pass) => pass.status === "checked_in").length,
     expected: passes.length,
   };

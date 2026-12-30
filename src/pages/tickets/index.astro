@@ -5,7 +5,7 @@ import Base from "../../layouts/Base.astro";
 import TicketMast from "../../components/TicketMast.astro";
 import TicketSignup from "../../components/TicketSignup.astro";
 import { event, ticketSignup, tickets } from "../../config/site";
-import { categoryLabel, money, releaseLabel } from "../../lib/ticketing/catalog.mjs";
+import { TAX_INCLUDED_NOTICE, categoryLabel, money, releaseLabel } from "../../lib/ticketing/catalog.mjs";
 import { orderByToken } from "../../lib/ticketing/db";
 import { HOLD_COOKIE } from "../../lib/ticketing/http";
 import { publicOffers, salesGate } from "../../lib/ticketing/service";
@@ -139,10 +139,11 @@ const titles = { upcoming: "Tickets open soon", open: "Tickets", closed: "Ticket
                   <label for="tk-phone">Phone</label>
                   <input id="tk-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" pattern="[0-9+\(\).\s\-]{7,30}" title="Enter a phone number" required />
                 </div>
-                <details class="tk-terms">
+                <details class="tk-terms" open>
                   <summary>Ticket terms and refund policy</summary>
                   <p>{settings.checkout_terms}</p>
                   <p>{settings.refund_policy}</p>
+                  <p>{TAX_INCLUDED_NOTICE}</p>
                 </details>
                 <label class="check"><input type="checkbox" name="acceptTerms" required /> I agree to the ticket terms and refund policy.</label>
               </div>
@@ -152,7 +153,7 @@ const titles = { upcoming: "Tickets open soon", open: "Tickets", closed: "Ticket
                   <div><dt data-sum-label></dt><dd data-sum-line></dd></div>
                   <div class="tk-total"><dt>Total</dt><dd data-sum-total></dd></div>
                 </dl>
-                <p class="tk-muted">No added fees. Your tickets are held for 10 minutes while you pay.</p>
+                <p class="tk-muted">{TAX_INCLUDED_NOTICE} Your tickets are held for 10 minutes while you pay.</p>
                 <p class="form-error" role="alert" data-details-error hidden></p>
                 <button class="button tk-primary" type="submit">Continue to payment</button>
               </aside>

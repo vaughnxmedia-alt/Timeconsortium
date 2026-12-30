@@ -13,6 +13,15 @@ export type Settings = {
   sales_close_at: string;
   max_per_order: number;
   venue_capacity: number | null;
+  venue_name: string;
+  paid_ga_inventory: number;
+  paid_vip_inventory: number;
+  reserved_allocation: number;
+  capacity_confirmed: boolean;
+  policies_confirmed: boolean;
+  tax_confirmed: boolean;
+  tax_rate_bps: number;
+  tax_inclusive: boolean;
   checkout_terms: string;
   refund_policy: string;
   tax_treatment: string;
@@ -20,6 +29,8 @@ export type Settings = {
   email_verified_at: string | null;
   approved_at: string | null;
   approved_by: string;
+  approved_policy_version: number | null;
+  policy_version: number;
   paused: boolean;
 };
 
@@ -86,6 +97,8 @@ export type Order = {
   paid_at: string | null;
   failure: string;
   refunded_cents: number;
+  tax_cents: number;
+  processing_fee_cents: number;
   refunded_quantity: number;
   refund_pending: boolean;
   needs_review: string;

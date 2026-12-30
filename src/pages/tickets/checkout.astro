@@ -3,8 +3,8 @@ export const prerender = false;
 
 import Base from "../../layouts/Base.astro";
 import TicketMast from "../../components/TicketMast.astro";
-import { categoryLabel, money, releaseLabel } from "../../lib/ticketing/catalog.mjs";
-import { guestName, lane } from "../../lib/ticketing/db";
+import { TAX_INCLUDED_NOTICE, categoryLabel, money, releaseLabel } from "../../lib/ticketing/catalog.mjs";
+import { guestName, lane, loadState } from "../../lib/ticketing/db";
 import { HOLD_COOKIE } from "../../lib/ticketing/http";
 import { currentOrder } from "../../lib/ticketing/service";
 import { applicationId, locationId, sdkUrl } from "../../lib/ticketing/square";
@@ -14,6 +14,7 @@ const token = Astro.cookies.get(HOLD_COOKIE)?.value ?? "";
 const order = await currentOrder(token);
 if (order?.status === "paid") return Astro.redirect(`/tickets/order/${token}`);
 const remaining = order?.expires_at ? Math.max(0, Date.parse(order.expires_at) - Date.parse(order.server_now)) : 0;
+const settings = order?.status === "held" ? (await loadState())?.settings : null;
 const title =
   order?.status === "held" ? "Payment" : order?.status === "processing" ? "Confirming payment" : order?.status === "failed" ? "Payment not completed" : "Reservation ended";
 ---
@@ -46,13 +47,21 @@ const title =
               <p class="form-error" role="alert" data-pay-error hidden></p>
               <button class="button tk-primary" type="submit" disabled>Pay {money(order.total_cents)}</button>
               <button class="tk-link" type="button" data-cancel>Cancel and choose again</button>
-              <p class="tk-muted">Payments are processed securely by Square.</p>
+              <p class="tk-muted">Payments are processed securely by Square. {TAX_INCLUDED_NOTICE}</p>
+              {settings && (
+                <details class="tk-terms" open>
+                  <summary>Ticket terms and refund policy</summary>
+                  <p>{settings.checkout_terms}</p>
+                  <p>{settings.refund_policy}</p>
+                </details>
+              )}
             </form>
             <aside class="tk-summary" aria-label="Order summary">
               <h3>Your order</h3>
               <dl>
                 <div><dt>{order.quantity} × {categoryLabel(order.category)}<br /><small>{releaseLabel(order.release)} · {money(order.unit_cents)} each</small></dt><dd>{money(order.total_cents)}</dd></div>
                 <div class="tk-total"><dt>Total</dt><dd>{money(order.total_cents)} USD</dd></div>
+                <div><dt>Sales tax</dt><dd>Included</dd></div>
               </dl>
               <p class="tk-muted">{guestName(order)}<br />{order.email}<br />{order.phone}</p>
             </aside>

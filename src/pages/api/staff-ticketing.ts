@@ -14,6 +14,7 @@ const errors: Record<string, string> = {
   no_capacity: "Set the venue capacity before issuing complimentary or sponsor tickets.",
   capacity: "That exceeds the approved venue capacity. The 200 paid tickets stay reserved for buyers.",
   incomplete: "Add the venue capacity, ticket terms, refund policy, and tax treatment first.",
+  unconfirmed: "Confirm venue capacity, ticket policies, and tax treatment before approving.",
   email_unverified: "Send a successful test email first.",
   in_progress: "A confirmation was just sent or is already queued.",
   not_found: "That order is no longer available for this action.",
@@ -99,13 +100,24 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
             max_per_order: String(max),
             checkout_terms: raw("checkout_terms", 5000),
             refund_policy: raw("refund_policy", 3000),
-            tax_treatment: raw("tax_treatment", 1000),
+            tax_treatment: raw("tax_treatment", 2000),
             arrival_instructions: raw("arrival_instructions", 2000),
           },
         });
         break;
       }
       case "approve":
+        result = await rpc<Result>("update_settings", {
+          p_env: env,
+          p_actor: actor,
+          p_input: {
+            action: "approve",
+            confirm_capacity: form.get("confirm_capacity") === "on" ? "true" : "",
+            confirm_policies: form.get("confirm_policies") === "on" ? "true" : "",
+            confirm_tax: form.get("confirm_tax") === "on" ? "true" : "",
+          },
+        });
+        break;
       case "pause":
       case "resume":
         result = await rpc<Result>("update_settings", { p_env: env, p_actor: actor, p_input: { action: intent } });

@@ -3,7 +3,7 @@ import { Resend } from "resend";
 import { event, eveningPage } from "../../config/site";
 import { env } from "../backend/env";
 import { renderLetter, type Letter } from "../backend/letter";
-import { categoryLabel, money, releaseLabel } from "./catalog.mjs";
+import { TAX_INCLUDED_NOTICE, categoryLabel, includedTaxCents, money, releaseLabel } from "./catalog.mjs";
 import { guestName, lane, rpc, siteOrigin, type Order, type WaitlistEntry } from "./db";
 
 type Queued = {
@@ -178,12 +178,13 @@ export async function compose(item: Queued): Promise<Message | null> {
               { label: "Purchased", value: purchased },
               { label: "Tickets", value: `${order.quantity} × ${money(order.unit_cents)}` },
               { label: "Total paid", value: `${money(order.total_cents)} USD` },
+              { label: "Sales tax included", value: money(order.tax_cents || includedTaxCents(order.total_cents)) },
             ]
           : [{ label: "Tickets", value: String(order.quantity) }]),
       ],
       passes,
       button: { label: "Open your tickets", href: ticketsUrl(order) },
-      note: "Each QR code admits one guest once. Keep this email private.",
+      note: paid ? `${TAX_INCLUDED_NOTICE} Each QR code admits one guest once. Keep this email private.` : "Each QR code admits one guest once. Keep this email private.",
     },
   };
 }

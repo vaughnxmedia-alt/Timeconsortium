@@ -13,8 +13,13 @@ export type SquarePayment = {
   note?: string;
   receipt_url?: string;
   amount_money?: { amount?: number; currency?: string };
+  processing_fee?: { amount_money?: { amount?: number; currency?: string } }[];
   refund_ids?: string[];
 };
+
+export function processingFeeCents(payment: SquarePayment) {
+  return (payment.processing_fee ?? []).reduce((sum, fee) => sum + (fee.amount_money?.amount ?? 0), 0);
+}
 
 export type SquareRefund = {
   id: string;

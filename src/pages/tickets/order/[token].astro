@@ -4,7 +4,7 @@ export const prerender = false;
 import Base from "../../../layouts/Base.astro";
 import TicketMast from "../../../components/TicketMast.astro";
 import { event, eveningPage } from "../../../config/site";
-import { categoryLabel, money, releaseLabel } from "../../../lib/ticketing/catalog.mjs";
+import { TAX_INCLUDED_NOTICE, categoryLabel, includedTaxCents, money, releaseLabel } from "../../../lib/ticketing/catalog.mjs";
 import { guestName, loadState } from "../../../lib/ticketing/db";
 import { qrDataUrl } from "../../../lib/ticketing/email";
 import { currentOrder } from "../../../lib/ticketing/service";
@@ -66,10 +66,12 @@ const purchased = confirmed?.paid_at
                 <>
                   <div><dt>Tickets</dt><dd>{confirmed.quantity} × {money(confirmed.unit_cents)}</dd></div>
                   <div><dt>Total paid</dt><dd>{money(confirmed.total_cents)} USD</dd></div>
+                  <div><dt>Sales tax included</dt><dd>{money(confirmed.tax_cents || includedTaxCents(confirmed.total_cents))}</dd></div>
                 </>
               )}
               {confirmed.refunded_cents > 0 && <div><dt>Refunded</dt><dd>{money(confirmed.refunded_cents)}</dd></div>}
             </dl>
+            {confirmed.kind === "paid" && <p class="tk-muted">{TAX_INCLUDED_NOTICE}</p>}
             {passes.length > 0 && (
               <>
                 <p class="tk-arrival">{arrival || `Arrival begins at approximately ${eveningPage.itinerary[0].time}. Have your digital ticket ready for check-in.`}</p>
