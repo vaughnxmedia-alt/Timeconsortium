@@ -3,7 +3,7 @@ import "../styles/global.css";
 import Header from "../components/Header.astro";
 import Footer from "../components/Footer.astro";
 import EventSchema from "../components/EventSchema.astro";
-import { site } from "../config/site";
+import { site, tickets } from "../config/site";
 
 interface Props {
   title: string;
@@ -59,6 +59,36 @@ const image = new URL(site.shareImage, site.url).href;
       <slot />
     </main>
     {!hq && <Footer />}
+    {!hq && <span hidden data-ticket-launch={tickets.launchAt}></span>}
+    <script>
+      // Static pages are built before launch, so switch them to sales in the browser.
+      const launch = Date.parse(document.querySelector<HTMLElement>("[data-ticket-launch]")?.dataset.ticketLaunch ?? "");
+      const links = document.querySelectorAll<HTMLAnchorElement>("[data-ticket-cta]");
+      const openSales = async (retries: number) => {
+        try {
+          const data = await (await fetch("/api/tickets/status")).json();
+          if (data.open) {
+            links.forEach((link) => {
+              link.href = "/tickets";
+              link.textContent = "Get Tickets";
+            });
+            document.querySelectorAll<HTMLTemplateElement>("template[data-ticket-after]").forEach((after) => {
+              after.parentElement?.querySelectorAll("h2, .ticket-signup-copy, [data-ticket-signup]").forEach((node) => node.remove());
+              after.replaceWith(after.content.cloneNode(true));
+            });
+            return;
+          }
+        } catch {
+          /* Leave the signup form in place. */
+        }
+        if (retries > 0) window.setTimeout(() => openSales(retries - 1), 20000);
+      };
+      if (links.length && Number.isFinite(launch)) {
+        const wait = launch - Date.now();
+        if (wait <= 0) openSales(0);
+        else if (wait < 86_400_000) window.setTimeout(() => openSales(3), wait + 2000 + Math.random() * 5000);
+      }
+    </script>
     <script>
       const navToggle = document.querySelector("#nav-toggle");
       const nav = document.querySelector("#site-nav");

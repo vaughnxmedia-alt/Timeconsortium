@@ -1,0 +1,44 @@
+# Reverie & Ember ticketing
+
+Online checkout lives at `/tickets`. Staff manage sales at `/staff/tickets` and scan guests in at `/staff/tickets/check-in`.
+
+Prices are in `src/lib/ticketing/catalog.mjs` and in the migration. Buyers pay exactly the listed price. General Admission and VIP each move to the next release only after every ticket in the current release is paid for.
+
+## Environments
+
+Only the Vercel Production deployment uses live inventory. Every other deployment uses separate sandbox inventory, sandbox Square credentials, and tickets marked TEST. Sandbox email goes only to `TICKETS_TEST_INBOX`.
+
+## Database
+
+Apply `supabase/migrations/20261230160000_ticketing_engine.sql` once. It only adds `ticketing_*` tables and functions.
+
+## Preview (sandbox)
+
+Set these for the Vercel Preview environment, then redeploy:
+
+- `SUPABASE_URL`, `SUPABASE_SECRET_KEY`
+- `SQUARE_ENVIRONMENT=sandbox`, `SQUARE_APPLICATION_ID`, `SQUARE_ACCESS_TOKEN`, `SQUARE_LOCATION_ID`
+- `RESEND_API_KEY`, `RESEND_FROM_WELCOME`, `RESEND_FROM_OFFICE`, `TICKETS_TEST_INBOX`
+
+Sandbox checkout confirms payments directly with Square, so a webhook is optional there. To test webhooks, Square must be able to reach `/api/square-webhook` on the preview.
+
+## Production
+
+1. Set `SQUARE_ENVIRONMENT=production`, `SQUARE_APPLICATION_ID`, `SQUARE_ACCESS_TOKEN`, `SQUARE_LOCATION_ID`, the Supabase and Resend values, `CRON_SECRET`, and `TICKETS_SALES_APPROVED=true`.
+2. Subscribe a Square webhook at `https://www.timelessconsortium.com/api/square-webhook` to `payment.created`, `payment.updated`, `refund.created`, and `refund.updated`. Set `SQUARE_WEBHOOK_SIGNATURE_KEY` and `SQUARE_WEBHOOK_NOTIFICATION_URL`.
+3. In `/staff/tickets`, the owner saves venue capacity, ticket terms, refund policy, tax treatment, and arrival instructions, sends a test email, and approves sales.
+
+Sales open at January 1, 2027, 12:00 AM CST only when every required check passes. Otherwise the signup form stays in place.
+
+## Behavior notes
+
+- Reservations last 10 minutes. A payment with an unknown outcome keeps its seats until Square answers.
+- A refund returns seats to the release currently on sale, so an earlier price never returns.
+- Complimentary and sponsor tickets are limited to venue capacity minus the 200 paid tickets.
+- Automatic reminders go out March 13 and March 19, 2027 when arrival instructions and `CRON_SECRET` are set.
+
+## Tests
+
+- `npm test` runs pricing and database tests against a throwaway local Postgres (set `PG_BIN` if it is not found).
+- `npm run test:e2e` runs the full flow with stand-in Square and Resend servers. Add `-- --serve` to try it in a browser.
+- `node --env-file=.env scripts/square-sandbox-check.mjs` runs real Square sandbox payments and refunds.

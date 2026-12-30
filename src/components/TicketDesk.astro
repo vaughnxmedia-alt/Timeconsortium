@@ -1,0 +1,311 @@
+---
+import "../styles/tickets.css";
+import type { StaffViewer } from "../lib/backend/staff";
+import { categoryIds, categoryLabel, money, releaseLabel, summarize } from "../lib/ticketing/catalog.mjs";
+import { databaseConfigured, guestName, lane, rpc, type Order, type Report } from "../lib/ticketing/db";
+import { salesGate } from "../lib/ticketing/service";
+
+interface Props {
+  member: StaffViewer;
+}
+const owner = Astro.props.member.role === "owner";
+const current = lane();
+const test = current === "sandbox";
+const gate = await salesGate({ full: owner });
+const report = gate.state ? await rpc<Report>("report", { p_env: current }).catch(() => null) : null;
+const totals = summarize(report?.orders ?? []);
+const settings = report?.settings;
+const occ = report?.occupancy;
+const when = (value: string | null) =>
+  value ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Chicago" }).format(new Date(value)) : "";
+const done: Record<string, string> = {
+  resend: "Confirmation email queued.",
+  sync: "Payments, refunds, and emails are up to date.",
+  refund: "Refund submitted to Square.",
+  allocate: "Tickets issued.",
+  revoke: "Tickets cancelled.",
+  save: "Settings saved.",
+  approve: "Ticket sales approved.",
+  pause: "Ticket sales paused.",
+  resume: "Ticket sales resumed.",
+  arrival: "Arrival instructions saved.",
+  email_test: "Test email accepted by Resend.",
+  reminders: "Reminders queued. Use Sync now to send any that are still waiting.",
+  fill: "Release sold out with simulated sales.",
+  fill_most: "One ticket left in the current release.",
+  reset: "Sandbox data cleared.",
+};
+const notice = done[Astro.url.searchParams.get("done") ?? ""];
+const phases = { upcoming: "Scheduled for January 1, 2027, 12:00 AM CST", open: "Open", closed: "Closed", ended: "Ended" };
+const kinds = { paid: "Paid", complimentary: "Complimentary", sponsor: "Sponsor" };
+const statusLabel = (order: Order) => {
+  if (order.refund_pending) return "Refund pending";
+  if (order.status === "paid" && order.refunded_cents > 0) return "Partly refunded";
+  if (order.status === "paid") return order.kind === "paid" ? "Paid" : "Issued";
+  return { held: "In checkout", processing: "Awaiting Square", failed: "Failed", expired: "Expired", cancelled: "Cancelled", refunded: "Refunded" }[order.status];
+};
+const mailLabel: Record<string, string> = { sent: "Sent", pending: "Queued", sending: "Sending", failed: "Failed", skipped: "Not sent" };
+const available = (id: string) => report?.releases.filter((r) => r.category === id).reduce((sum, r) => sum + r.available, 0) ?? 0;
+const freeLeft = settings?.venue_capacity && occ ? Math.max(0, settings.venue_capacity - 200 - occ.complimentary - occ.sponsor - occ.legacy) : 0;
+const refunds = (report?.orders ?? []).flatMap((order) => order.refunds.map((refund) => ({ order, refund })));
+const blockers = gate.checks.filter((check) => check.required && !check.ok).length;
+---
+
+<div class="tk-desk">
+  {test && <p class="tk-test">Sandbox test data. Nothing here affects live sales, inventory, or revenue.</p>}
+  {notice && <p class="confirmation" role="status">{notice}</p>}
+
+  {
+    !report || !settings || !occ ? (
+      <div class="hq-panel">
+        <h2>Online ticketing is not set up</h2>
+        <p>{databaseConfigured() ? "Apply the ticketing migration in Supabase to enable online ticketing." : "Connect Supabase to enable online ticketing."}</p>
+      </div>
+    ) : (
+      <>
+        <div class="tk-actions">
+          <a class="button button-small tk-primary" href="/staff/tickets/check-in">Guest check-in</a>
+          <a class="button button-small" href="/staff/tickets/guests.csv" download>Export guest list</a>
+          <form method="post" action="/api/staff-ticketing">
+            <input type="hidden" name="intent" value="sync" />
+            <button class="button button-small" type="submit">Sync now</button>
+          </form>
+          <span>Online sales: <strong>{phases[gate.phase]}</strong></span>
+        </div>
+
+        <div class="hq-stats">
+          {categoryIds.map((id: string) => {
+            const offer = report.offers.find((o) => o.category === id)!;
+            return (
+              <article>
+                <p>{categoryLabel(id)} sold</p>
+                <strong>{totals.byCategory[id].sold}</strong>
+                <span>{offer.release ? `${releaseLabel(offer.release)} · ${money(offer.price_cents)}` : "Sold out"}</span>
+                <span>{available(id)} available · {money(totals.byCategory[id].grossCents)}</span>
+              </article>
+            );
+          })}
+          <article>
+            <p>Gross ticket revenue</p>
+            <strong>{money(totals.grossCents)}</strong>
+            <span>{money(totals.refundedCents)} refunded · {money(totals.netCents)} after refunds</span>
+          </article>
+          <article>
+            <p>Complimentary &amp; sponsor</p>
+            <strong>{occ.complimentary + occ.sponsor}</strong>
+            <span>{occ.complimentary} complimentary · {occ.sponsor} sponsor</span>
+            <span>{settings.venue_capacity ? `${freeLeft} left of ${settings.venue_capacity} capacity` : "Venue capacity not set"}</span>
+          </article>
+          <article>
+            <p>Checked in</p>
+            <strong>{totals.checkedIn}</strong>
+            <span>of {totals.expected} expected</span>
+          </article>
+        </div>
+
+        <div class="hq-panel">
+          <h2>Releases and inventory</h2>
+          <div class="tk-scroll">
+            <table class="hq-table">
+              <thead><tr><th>Admission</th><th>Release</th><th>Price</th><th>Inventory</th><th>Sold</th><th>In checkout</th><th>Available</th><th>Gross</th><th>Status</th></tr></thead>
+              <tbody>
+                {report.releases.map((r) => {
+                  const active = report.offers.find((o) => o.category === r.category)?.release === r.release;
+                  return (
+                    <tr>
+                      <td>{categoryLabel(r.category)}</td><td>{releaseLabel(r.release)}</td><td>{money(r.price_cents)}</td>
+                      <td>{r.inventory}</td><td>{r.sold}</td><td>{r.held}</td><td>{r.available}</td><td>{money(r.revenue_cents)}</td>
+                      <td>{r.closed ? "Sold out" : active ? <strong>Current</strong> : "Upcoming"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p class="tk-muted">{report.abandoned} abandoned {report.abandoned === 1 ? "checkout" : "checkouts"}.{occ.legacy > 0 && ` ${occ.legacy} manual tickets below count toward venue capacity.`}</p>
+        </div>
+
+        <div class="hq-panel">
+          <h2>Guests and orders</h2>
+          {report.orders.length === 0 ? <p>No online orders yet.</p> : (
+            <>
+              <div class="field" style="max-width:22rem;margin-top:0.75rem">
+                <label for="tk-filter">Find a guest</label>
+                <input id="tk-filter" type="search" data-filter placeholder="Name, email, or order" />
+              </div>
+              <div class="tk-scroll">
+                <table class="hq-table">
+                  <thead><tr><th>Order</th><th>Guest</th><th>Tickets</th><th>Payment</th><th>Email</th><th>Check-in</th><th>Actions</th></tr></thead>
+                  <tbody>
+                    {report.orders.map((order) => {
+                      const live = order.passes.filter((p) => p.status !== "void");
+                      const open = order.quantity - order.refunded_quantity;
+                      return (
+                        <tr data-order>
+                          <td><strong>{order.reference}</strong><br />{when(order.paid_at ?? order.created_at)}</td>
+                          <td>{guestName(order)}<br />{order.email}{order.phone && <><br />{order.phone}</>}{order.organization && <><br />{order.organization}</>}{order.notes && <><br /><small>{order.notes}</small></>}</td>
+                          <td>{order.quantity} × {categoryLabel(order.category)}<br />{order.kind === "paid" ? releaseLabel(order.release) : kinds[order.kind]}</td>
+                          <td>{statusLabel(order)}{order.kind === "paid" && <><br />{money(order.total_cents)}</>}{order.failure && <><br /><small>{order.failure}</small></>}{order.needs_review && <><br /><span class="tk-bad">{order.needs_review}</span></>}</td>
+                          <td>{order.mail ? <span class={order.mail.status === "failed" ? "tk-bad" : undefined} title={order.mail.error}>{mailLabel[order.mail.status]}</span> : "—"}{order.mail?.status === "failed" && <><br /><small>{order.mail.error}</small></>}</td>
+                          <td>{live.length ? `${live.filter((p) => p.status === "checked_in").length} of ${live.length}` : "—"}</td>
+                          <td>
+                            {order.status === "paid" && (
+                              <details>
+                                <summary>Manage</summary>
+                                <form method="post" action="/api/staff-ticketing">
+                                  <input type="hidden" name="intent" value="resend" /><input type="hidden" name="id" value={order.id} />
+                                  <button class="button" type="submit">Resend email</button>
+                                </form>
+                                {owner && order.kind === "paid" && !order.refund_pending && (
+                                  <form class="form" method="post" action="/api/staff-ticketing" data-confirm={`Refund tickets on ${order.reference}? This cannot be undone.`}>
+                                    <input type="hidden" name="intent" value="refund" /><input type="hidden" name="id" value={order.id} />
+                                    <div class="field"><label for={`s-${order.id}`}>Tickets to refund</label><input id={`s-${order.id}`} name="seats" type="number" min="1" max={open} value={open} required /></div>
+                                    <div class="field"><label for={`r-${order.id}`}>Reason</label><input id={`r-${order.id}`} name="reason" maxlength="190" /></div>
+                                    <button class="button" type="submit">Refund</button>
+                                  </form>
+                                )}
+                                {owner && order.kind !== "paid" && (
+                                  <form method="post" action="/api/staff-ticketing" data-confirm={`Cancel all tickets on ${order.reference}?`}>
+                                    <input type="hidden" name="intent" value="revoke" /><input type="hidden" name="id" value={order.id} />
+                                    <button class="button" type="submit">Cancel tickets</button>
+                                  </form>
+                                )}
+                              </details>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div class="hq-panel">
+          <h2>Refunds</h2>
+          {refunds.length === 0 ? <p>No refunds.</p> : (
+            <div class="tk-scroll"><table class="hq-table">
+              <thead><tr><th>Order</th><th>Guest</th><th>Amount</th><th>Tickets voided</th><th>Status</th><th>Reason</th><th>Date</th></tr></thead>
+              <tbody>{refunds.map(({ order, refund }) => (
+                <tr><td>{order.reference}</td><td>{guestName(order)}</td><td>{money(refund.amount_cents)}</td><td>{refund.quantity}</td><td>{refund.status.toLowerCase()}</td><td>{refund.reason}{refund.created_by && <><br /><small>{refund.created_by}</small></>}</td><td>{when(refund.created_at)}</td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </div>
+
+        <div class="hq-panel">
+          <h2>Sold-out waitlist</h2>
+          {report.waitlist.length === 0 ? <p>No one is waiting.</p> : (
+            <div class="tk-scroll"><table class="hq-table">
+              <thead><tr><th>Name</th><th>Email</th><th>Admission</th><th>Tickets</th><th>Joined</th></tr></thead>
+              <tbody>{report.waitlist.map((w) => <tr><td>{w.name}</td><td>{w.email}</td><td>{categoryLabel(w.category)}</td><td>{w.quantity}</td><td>{when(w.created_at)}</td></tr>)}</tbody>
+            </table></div>
+          )}
+        </div>
+
+        {owner && (
+          <>
+            <details class="hq-panel">
+              <summary>Issue complimentary or sponsor tickets</summary>
+              <p class="tk-muted">These are tracked separately from paid sales and count toward venue capacity.</p>
+              <form class="form" method="post" action="/api/staff-ticketing">
+                <input type="hidden" name="intent" value="allocate" />
+                <div class="tk-pair">
+                  <div class="field"><label for="a-kind">Type</label><select id="a-kind" name="kind"><option value="complimentary">Complimentary</option><option value="sponsor">Sponsor</option></select></div>
+                  <div class="field"><label for="a-cat">Admission</label><select id="a-cat" name="category">{categoryIds.map((id: string) => <option value={id}>{categoryLabel(id)}</option>)}</select></div>
+                  <div class="field"><label for="a-first">First name</label><input id="a-first" name="firstName" maxlength="60" required /></div>
+                  <div class="field"><label for="a-last">Last name</label><input id="a-last" name="lastName" maxlength="60" required /></div>
+                </div>
+                <div class="field"><label for="a-email">Email</label><input id="a-email" name="email" type="email" maxlength="200" required /></div>
+                <div class="tk-pair">
+                  <div class="field"><label for="a-phone">Phone <span class="optional">Optional</span></label><input id="a-phone" name="phone" type="tel" maxlength="30" /></div>
+                  <div class="field"><label for="a-qty">Quantity</label><input id="a-qty" name="quantity" type="number" min="1" max="50" value="1" required /></div>
+                </div>
+                <div class="field"><label for="a-org">Organization <span class="optional">Optional</span></label><input id="a-org" name="organization" maxlength="120" /></div>
+                <div class="field"><label for="a-notes">Notes <span class="optional">Optional</span></label><input id="a-notes" name="notes" maxlength="500" /></div>
+                <button class="button" type="submit">Issue tickets</button>
+              </form>
+            </details>
+
+            <details class="hq-panel">
+              <summary>Reminders and arrival instructions</summary>
+              <p class="tk-muted">{report.reminders.sent} sent · {report.reminders.waiting} waiting · {report.reminders.failed} failed. Automatic reminders go out March 13 and March 19, 2027 once arrival instructions are saved.</p>
+              <form class="form" method="post" action="/api/staff-ticketing">
+                <input type="hidden" name="intent" value="arrival" />
+                <div class="field"><label for="m-arrival">Arrival instructions</label><textarea id="m-arrival" name="arrival_instructions" maxlength="2000">{settings.arrival_instructions}</textarea></div>
+                <button class="button" type="submit">Save instructions</button>
+              </form>
+              <form class="form" method="post" action="/api/staff-ticketing" data-confirm="Send a reminder to every ticket holder?">
+                <input type="hidden" name="intent" value="reminders" />
+                <div class="field"><label for="m-message">Message <span class="optional">Optional</span></label><textarea id="m-message" name="message" maxlength="2000"></textarea></div>
+                <button class="button" type="submit">Send reminder now</button>
+              </form>
+            </details>
+
+            <details class="hq-panel" open={!test && blockers > 0}>
+              <summary>Launch readiness {blockers > 0 ? `(${blockers} to resolve)` : "(ready)"}</summary>
+              <ul class="tk-checks">
+                {gate.checks.map((check) => (
+                  <li><span class={check.ok ? "tk-ok" : "tk-bad"}>{check.ok ? "Ready" : check.required ? "Needed" : "Optional"}</span> · {check.label}</li>
+                ))}
+              </ul>
+              <div class="tk-actions">
+                <form method="post" action="/api/staff-ticketing"><input type="hidden" name="intent" value="email_test" /><button class="button button-small" type="submit">Send test email</button></form>
+                {!settings.approved_at && <form method="post" action="/api/staff-ticketing" data-confirm="Approve these settings for live ticket sales?"><input type="hidden" name="intent" value="approve" /><button class="button button-small tk-primary" type="submit">Approve sales</button></form>}
+                {settings.approved_at && <form method="post" action="/api/staff-ticketing"><input type="hidden" name="intent" value={settings.paused ? "resume" : "pause"} /><button class="button button-small" type="submit">{settings.paused ? "Resume sales" : "Pause sales"}</button></form>}
+              </div>
+              {settings.approved_at && <p class="tk-muted">Approved by {settings.approved_by} on {when(settings.approved_at)}.{!test && " Saving changes withdraws approval."}</p>}
+              <form class="form" method="post" action="/api/staff-ticketing">
+                <input type="hidden" name="intent" value="save" />
+                <div class="tk-pair">
+                  <div class="field"><label for="c-cap">Total venue capacity</label><input id="c-cap" name="venue_capacity" type="number" min="200" value={settings.venue_capacity ?? ""} /></div>
+                  <div class="field"><label for="c-max">Max tickets per order</label><input id="c-max" name="max_per_order" type="number" min="1" max="20" value={settings.max_per_order} required /></div>
+                </div>
+                <div class="field"><label for="c-terms">Ticket terms</label><textarea id="c-terms" name="checkout_terms" maxlength="5000">{settings.checkout_terms}</textarea></div>
+                <div class="field"><label for="c-refund">Refund policy</label><textarea id="c-refund" name="refund_policy" maxlength="3000">{settings.refund_policy}</textarea></div>
+                <div class="field"><label for="c-tax">Confirmed tax treatment (internal)</label><textarea id="c-tax" name="tax_treatment" maxlength="1000" placeholder="Buyers pay the listed price. Record how tax is handled and who confirmed it.">{settings.tax_treatment}</textarea></div>
+                <div class="field"><label for="c-arrival">Arrival instructions</label><textarea id="c-arrival" name="arrival_instructions" maxlength="2000">{settings.arrival_instructions}</textarea></div>
+                <button class="button" type="submit">Save settings</button>
+              </form>
+            </details>
+
+            {test && (
+              <details class="hq-panel">
+                <summary>Sandbox test tools</summary>
+                <p class="tk-muted">Fill a release with simulated sales to rehearse price changes and the waitlist.</p>
+                {categoryIds.map((id: string) => (
+                  <form class="tk-inline" method="post" action="/api/staff-ticketing">
+                    <input type="hidden" name="category" value={id} />
+                    <strong>{categoryLabel(id)}</strong>
+                    <button class="button" name="intent" value="fill_most">Leave one ticket</button>
+                    <button class="button" name="intent" value="fill">Sell out release</button>
+                  </form>
+                ))}
+                <form class="tk-inline" method="post" action="/api/staff-ticketing" data-confirm="Delete all sandbox orders?">
+                  <button class="button" name="intent" value="reset">Reset sandbox</button>
+                </form>
+              </details>
+            )}
+          </>
+        )}
+      </>
+    )
+  }
+</div>
+
+<script>
+  document.querySelectorAll<HTMLFormElement>("form[data-confirm]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+    });
+  });
+  const filter = document.querySelector<HTMLInputElement>("[data-filter]");
+  filter?.addEventListener("input", () => {
+    const query = filter.value.trim().toLowerCase();
+    document.querySelectorAll<HTMLElement>("[data-order]").forEach((row) => {
+      row.hidden = Boolean(query) && !row.textContent?.toLowerCase().includes(query);
+    });
+  });
+</script>

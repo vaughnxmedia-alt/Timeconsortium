@@ -1,0 +1,107 @@
+---
+export const prerender = false;
+
+import Base from "../../../layouts/Base.astro";
+import TicketMast from "../../../components/TicketMast.astro";
+import { event, eveningPage } from "../../../config/site";
+import { categoryLabel, money, releaseLabel } from "../../../lib/ticketing/catalog.mjs";
+import { guestName, loadState } from "../../../lib/ticketing/db";
+import { qrDataUrl } from "../../../lib/ticketing/email";
+import { currentOrder } from "../../../lib/ticketing/service";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+const order = await currentOrder(Astro.params.token ?? "");
+const confirmed = order?.paid_at ? order : null;
+if (!confirmed) Astro.response.status = 404;
+const test = confirmed?.environment === "sandbox";
+const passes =
+  confirmed?.status === "paid"
+    ? await Promise.all(
+        confirmed.passes
+          .filter((pass) => pass.status !== "void")
+          .map(async (pass) => ({ ...pass, qr: pass.status === "valid" ? await qrDataUrl(pass.code) : "" })),
+      )
+    : [];
+const arrival = confirmed?.status === "paid" ? (await loadState())?.settings.arrival_instructions : "";
+const purchased = confirmed?.paid_at
+  ? new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "America/Chicago" }).format(new Date(confirmed.paid_at))
+  : "";
+---
+
+<Base title="Your tickets | Timeless Consortium" description="Private digital tickets." path="/tickets" robots="noindex, nofollow">
+  <TicketMast
+    title={!confirmed ? "Tickets unavailable" : confirmed.status === "paid" ? "You’re confirmed" : "Order cancelled"}
+    step={confirmed?.status === "paid" && confirmed.kind === "paid" ? 4 : 0}
+  />
+  <div class="page-body tk-body">
+    <div class="page-body-inner tk-inner">
+      {
+        !confirmed ? (
+          <div class="tk-narrow">
+            <p class="tk-lede">We couldn’t find confirmed tickets for this link.</p>
+            <a class="button" href="/tickets">View tickets</a>
+          </div>
+        ) : (
+          <>
+            <p class="tk-lede">
+              {confirmed.status === "paid"
+                ? `Thank you, ${confirmed.first_name}. We’ll see you at ${event.name}.`
+                : confirmed.status === "refunded"
+                  ? "This order was refunded and its tickets are no longer valid."
+                  : "These tickets are no longer valid."}
+            </p>
+            {confirmed.status === "paid" && confirmed.mail?.status === "sent" && (
+              <p>{test ? "A test confirmation was sent to the authorized test inbox." : `A confirmation with your tickets was sent to ${confirmed.email}.`}</p>
+            )}
+            {confirmed.status === "paid" && !test && confirmed.mail && confirmed.mail.status !== "sent" && (
+              <p>Your confirmation email is on its way to {confirmed.email}. You can save these tickets now.</p>
+            )}
+            <dl class="tk-receipt">
+              <div><dt>Order reference</dt><dd>{confirmed.reference}</dd></div>
+              <div><dt>Guest</dt><dd>{guestName(confirmed)}</dd></div>
+              <div><dt>Admission</dt><dd>{categoryLabel(confirmed.category)}{confirmed.release && ` · ${releaseLabel(confirmed.release)}`}</dd></div>
+              <div><dt>{confirmed.kind === "paid" ? "Purchased" : "Issued"}</dt><dd>{purchased}</dd></div>
+              {confirmed.kind === "paid" && (
+                <>
+                  <div><dt>Tickets</dt><dd>{confirmed.quantity} × {money(confirmed.unit_cents)}</dd></div>
+                  <div><dt>Total paid</dt><dd>{money(confirmed.total_cents)} USD</dd></div>
+                </>
+              )}
+              {confirmed.refunded_cents > 0 && <div><dt>Refunded</dt><dd>{money(confirmed.refunded_cents)}</dd></div>}
+            </dl>
+            {passes.length > 0 && (
+              <>
+                <p class="tk-arrival">{arrival || `Arrival begins at approximately ${eveningPage.itinerary[0].time}. Have your digital ticket ready for check-in.`}</p>
+                <div class="tk-actions">
+                  <button class="button tk-primary" type="button" data-print>Print or save as PDF</button>
+                  {confirmed.receipt_url.startsWith("https://") && <a href={confirmed.receipt_url} rel="noreferrer">Square receipt</a>}
+                </div>
+                <div class="tk-passes">
+                  {passes.map((pass) => (
+                    <div class="tk-pass">
+                      <div class="tk-pass-head">
+                        <p class="eyebrow">{test ? "TEST · Not valid" : event.name}</p>
+                        <h2>{categoryLabel(confirmed.category)}</h2>
+                      </div>
+                      <div class="tk-pass-body">
+                        {pass.qr ? <img src={pass.qr} width="240" height="240" alt={`QR code for ticket ${pass.position}`} /> : <p class="tk-used">Checked in</p>}
+                        <p><strong>{guestName(confirmed)}</strong><br />Ticket {pass.position} of {confirmed.quantity}</p>
+                        <p class="tk-muted">{event.dateLabel}<br />{event.venue}</p>
+                        <code>{pass.code}</code>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )
+      }
+    </div>
+  </div>
+</Base>
+
+<script>
+  document.querySelector("[data-print]")?.addEventListener("click", () => window.print());
+</script>

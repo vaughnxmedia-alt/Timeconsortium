@@ -7,3 +7,5 @@ tmp-crops/
 .env
 .vercel/
 data/
+.env.*
+!.env.example

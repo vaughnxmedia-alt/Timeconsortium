@@ -4,7 +4,7 @@ export const prerender = false;
 import Base from "../../../layouts/Base.astro";
 import EventBar from "../../../components/EventBar.astro";
 import HqShell from "../../../components/HqShell.astro";
-import { listTicketOrders, ticketSummary } from "../../../lib/backend/orders";
+import { listAllTicketOrders, ticketSummary } from "../../../lib/backend/orders";
 import { squareConfigured } from "../../../lib/backend/square";
 import { isStaff } from "../../../lib/backend/staff";
 import { listQueue, listSubscribers } from "../../../lib/vendor/server";
@@ -17,7 +17,7 @@ if (!member) return Astro.redirect("/staff?next=/staff/analytics");
 if (!member.passwordSet) return Astro.redirect("/staff/password");
 
 const people = await listSubscribers();
-const orders = await listTicketOrders();
+const orders = await listAllTicketOrders();
 const summary = ticketSummary(orders);
 const queue = await listQueue();
 const confirmedVendors = queue.vendors.filter((item) => item.status === "confirmed").length;

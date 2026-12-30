@@ -190,6 +190,8 @@ const pad = (value: number) => String(value).padStart(2, "0");
         const left = launch - Date.now();
         if (!Number.isFinite(launch) || left <= 0) {
           clock.hidden = true;
+          const announcement = document.querySelector<HTMLElement>(".launch-release");
+          if (announcement) announcement.hidden = true;
           if (place instanceof HTMLElement) place.hidden = false;
           return;
         }

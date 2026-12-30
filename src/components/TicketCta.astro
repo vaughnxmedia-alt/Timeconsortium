@@ -12,7 +12,7 @@ const ticket = ticketView(path);
 
 {
   ticket.mode === "link" || ticket.mode === "signup" ? (
-    <a class="button" href={ticket.href}>
+    <a class="button" href={ticket.href} data-ticket-cta={ticket.mode === "signup" ? "" : undefined}>
       {ticket.label}
     </a>
   ) : isPreview ? (

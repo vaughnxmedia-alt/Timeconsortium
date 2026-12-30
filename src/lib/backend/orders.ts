@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "./env";
 import { squareConfigured } from "./square";
 import { supabaseConfigured } from "./store";
+import { databaseConfigured, guestName, lane, rpc, type Report } from "../ticketing/db";
 import { parseTicketNote, summarizeTickets } from "./ticket-math.mjs";
 
 export type TicketOrder = {
@@ -246,6 +247,8 @@ export async function recordSquareTicket(input: {
   status: string;
 }) {
   if (input.status !== "COMPLETED") return false;
+  // Sandbox payments on a preview deployment must not enter the live order list.
+  if (env("VERCEL_ENV") && env("VERCEL_ENV") !== "production") return false;
   const quantity = parseTicketNote(input.note);
   if (!quantity || !input.paymentId) return false;
   const amount = Number(input.amountCents);
@@ -257,7 +260,7 @@ export async function recordSquareTicket(input: {
     if (existing) {
       existing.quantity = quantity;
       existing.amountCents = amount;
-      existing.paymentStatus = "paid";
+      if (existing.paymentStatus !== "refunded") existing.paymentStatus = "paid";
       existing.squareOrderId = input.orderId || existing.squareOrderId;
       await writeOrders(client, orders);
       return;
@@ -317,4 +320,37 @@ export async function refreshSquareTickets() {
     if (recorded) saved += 1;
   }
   return { ok: true as const, saved };
+}
+
+/** Recorded orders plus confirmed live online sales. Sandbox sales stay on the tickets page. */
+export async function listAllTicketOrders(): Promise<TicketOrder[]> {
+  const orders = await listTicketOrders();
+  if (!databaseConfigured() || lane() !== "production") return orders;
+  try {
+    const report = await rpc<Report>("report", { p_env: lane() });
+    const online = report.orders
+      .filter((order) => order.kind === "paid" && order.paid_at)
+      .map((order): TicketOrder => ({
+        id: order.id,
+        createdAt: order.paid_at ?? order.created_at,
+        firstName: order.first_name,
+        lastName: order.last_name,
+        guestName: guestName(order),
+        email: order.email,
+        phone: order.phone,
+        quantity: order.status === "paid" ? order.quantity - order.refunded_quantity : order.quantity,
+        amountCents: order.status === "paid" ? order.total_cents - order.refunded_cents : order.total_cents,
+        currency: "USD",
+        paymentStatus: order.status === "paid" ? "paid" : "refunded",
+        orderReference: order.reference,
+        source: "square",
+        squarePaymentId: order.square_payment_id ?? "",
+        squareOrderId: "",
+        notes: "",
+        recordedBy: "",
+      }));
+    return [...orders, ...online].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  } catch {
+    return orders;
+  }
 }

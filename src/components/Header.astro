@@ -46,6 +46,7 @@ const eventCurrent = path === event.path ? "page" : undefined;
         <li>
           <a
             class="button button-small"
+            data-ticket-cta={ticket.mode === "signup" ? "" : undefined}
             href={ticket.mode === "link" || ticket.mode === "signup" ? ticket.href : "/#tickets"}
           >
             {ticket.label}

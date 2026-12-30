@@ -1,5 +1,6 @@
 ---
 import { event, ticketSignup, tickets } from "../config/site";
+import { sandboxTicketing } from "../lib/presentation";
 import TicketCta from "./TicketCta.astro";
 import TicketSignup from "./TicketSignup.astro";
 
@@ -16,7 +17,7 @@ const {
   submitLabel = ticketSignup.submitLabel,
   showEyebrow = true,
 } = Astro.props;
-const showSignup = tickets.phase === "updates";
+const showSignup = tickets.phase === "updates" && !sandboxTicketing;
 ---
 
 <section class="close" id="tickets">
@@ -28,6 +29,12 @@ const showSignup = tickets.phase === "updates";
           <h2>{heading}</h2>
           <p class="ticket-signup-copy">{supporting}</p>
           <TicketSignup submitLabel={submitLabel} />
+          <template data-ticket-after>
+            <h2>{event.closingHeading}</h2>
+            <p class="date-line">{event.dateLabel}</p>
+            <p class="place">{event.placeLine}</p>
+            <a class="button" href="/tickets">Get Tickets</a>
+          </template>
         </>
       ) : (
         <>

@@ -1,0 +1,365 @@
+---
+export const prerender = false;
+
+import Base from "../../layouts/Base.astro";
+import TicketMast from "../../components/TicketMast.astro";
+import TicketSignup from "../../components/TicketSignup.astro";
+import { event, ticketSignup, tickets } from "../../config/site";
+import { categoryLabel, money, releaseLabel } from "../../lib/ticketing/catalog.mjs";
+import { orderByToken } from "../../lib/ticketing/db";
+import { HOLD_COOKIE } from "../../lib/ticketing/http";
+import { publicOffers, salesGate } from "../../lib/ticketing/service";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const gate = await salesGate();
+const open = gate.phase === "open" && gate.state;
+const settings = gate.state?.settings;
+const offers = open && gate.state ? publicOffers(gate.state) : [];
+const hold = open ? await orderByToken(Astro.cookies.get(HOLD_COOKIE)?.value ?? "").catch(() => null) : null;
+const activeHold = hold && (hold.status === "held" || hold.status === "processing");
+const anyAvailable = offers.some((offer) => offer.status === "available");
+const titles = { upcoming: "Tickets open soon", open: "Tickets", closed: "Tickets", ended: "Ticket sales have closed" };
+---
+
+<Base
+  title={`Tickets | ${event.name}`}
+  description={`Tickets for ${event.name}, ${event.dateLabel} in ${event.city}.`}
+  path="/tickets"
+  robots={gate.lane === "sandbox" ? "noindex, nofollow" : undefined}
+>
+  <TicketMast title={titles[gate.phase]} showPlace={gate.phase !== "upcoming"} step={open && anyAvailable ? 1 : 0} />
+  <div class="page-body tk-body">
+    <div class="page-body-inner tk-inner">
+      {
+        gate.phase === "upcoming" && (
+          <div class="tk-narrow">
+            <p class="tk-lede">Tickets go on sale January 1, 2027, at midnight Central Time.</p>
+            <div class="tk-clock" role="timer" data-countdown={tickets.launchAt}>
+              {["Days", "Hours", "Minutes", "Seconds"].map((unit) => (
+                <div><strong data-unit={unit.toLowerCase()}>--</strong><span>{unit}</span></div>
+              ))}
+            </div>
+            <div class="tk-signup">
+              <h2>{ticketSignup.heading}</h2>
+              <p>{ticketSignup.supporting}</p>
+              <TicketSignup />
+            </div>
+          </div>
+        )
+      }
+      {
+        gate.phase === "closed" && (
+          <div class="tk-narrow">
+            <p class="tk-lede">Ticket sales will open here shortly. Please check back soon.</p>
+            {gate.lane === "sandbox" ? (
+              <div class="preview-note">
+                <strong>Sandbox checkout is waiting for configuration:</strong>
+                <ul>{gate.checks.filter((check) => check.required && !check.ok).map((check) => <li>{check.label}</li>)}</ul>
+              </div>
+            ) : (
+              <div class="tk-signup"><TicketSignup /></div>
+            )}
+          </div>
+        )
+      }
+      {gate.phase === "ended" && <p class="tk-lede">Online ticket sales for {event.name} have ended.</p>}
+
+      {
+        open && settings && (
+          <div data-shop data-terms={settings.checkout_terms} data-offers={JSON.stringify(offers)}>
+            {activeHold && (
+              <p class="tk-banner">You have a checkout in progress. <a href="/tickets/checkout">Return to checkout</a></p>
+            )}
+            <p class="form-error" role="alert" data-shop-error hidden></p>
+            <h2 class="tk-heading">Choose your admission</h2>
+            <div class="tk-offers">
+              {offers.map((offer) => (
+                <div class="tk-offer" data-offer={offer.category}>
+                  <h3>{categoryLabel(offer.category)}</h3>
+                  <div data-when="open" hidden={offer.status === "sold_out"}>
+                    <p class="tk-release" data-release>{releaseLabel(offer.release)}</p>
+                    <p class="tk-price"><span data-price>{offer.priceCents ? money(offer.priceCents) : ""}</span> <small>per guest</small></p>
+                    <button class="button tk-primary" type="button" data-choose aria-pressed="false" disabled={offer.status !== "available"}>
+                      Select {categoryLabel(offer.category)}
+                    </button>
+                    <p class="tk-muted" data-reserved hidden={offer.status !== "reserved"}>
+                      The remaining tickets at this price are in other guests’ checkouts. This page updates automatically.
+                    </p>
+                  </div>
+                  <div data-when="sold_out" hidden={offer.status !== "sold_out"}>
+                    <p class="tk-price">Sold out</p>
+                    <form class="form" data-waitlist={offer.category}>
+                      <p>Join the waitlist and we’ll email you if tickets become available.</p>
+                      <div class="field">
+                        <label for={`w-name-${offer.category}`}>Name</label>
+                        <input id={`w-name-${offer.category}`} name="name" autocomplete="name" maxlength="120" required />
+                      </div>
+                      <div class="field">
+                        <label for={`w-email-${offer.category}`}>Email</label>
+                        <input id={`w-email-${offer.category}`} name="email" type="email" autocomplete="email" maxlength="200" required />
+                      </div>
+                      <div class="field">
+                        <label for={`w-qty-${offer.category}`}>Tickets wanted</label>
+                        <select id={`w-qty-${offer.category}`} name="quantity">
+                          {Array.from({ length: settings.max_per_order }, (_, i) => <option value={i + 1}>{i + 1}</option>)}
+                        </select>
+                      </div>
+                      <p class="form-error" role="alert" hidden></p>
+                      <button class="button" type="submit">Join the waitlist</button>
+                    </form>
+                    <p class="confirmation" role="status" data-waitlisted hidden>You’re on the waitlist. We’ll email you if tickets become available.</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <form class="tk-grid tk-details" data-details hidden>
+              <div class="form">
+                <h2 class="tk-heading">Quantity and guest details</h2>
+                <div class="field">
+                  <label for="tk-qty">Number of tickets</label>
+                  <select id="tk-qty" name="quantity" required></select>
+                </div>
+                <div class="tk-pair">
+                  <div class="field">
+                    <label for="tk-first">First name</label>
+                    <input id="tk-first" name="firstName" autocomplete="given-name" maxlength="60" required />
+                  </div>
+                  <div class="field">
+                    <label for="tk-last">Last name</label>
+                    <input id="tk-last" name="lastName" autocomplete="family-name" maxlength="60" required />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="tk-email">Email</label>
+                  <input id="tk-email" name="email" type="email" autocomplete="email" maxlength="200" required aria-describedby="tk-email-note" />
+                  <small id="tk-email-note" class="tk-muted">Your tickets will be sent here.</small>
+                </div>
+                <div class="field">
+                  <label for="tk-phone">Phone</label>
+                  <input id="tk-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" pattern="[0-9+\(\).\s\-]{7,30}" title="Enter a phone number" required />
+                </div>
+                <details class="tk-terms">
+                  <summary>Ticket terms and refund policy</summary>
+                  <p>{settings.checkout_terms}</p>
+                  <p>{settings.refund_policy}</p>
+                </details>
+                <label class="check"><input type="checkbox" name="acceptTerms" required /> I agree to the ticket terms and refund policy.</label>
+              </div>
+              <aside class="tk-summary" aria-label="Order summary">
+                <h3>Your order</h3>
+                <dl>
+                  <div><dt data-sum-label></dt><dd data-sum-line></dd></div>
+                  <div class="tk-total"><dt>Total</dt><dd data-sum-total></dd></div>
+                </dl>
+                <p class="tk-muted">No added fees. Your tickets are held for 10 minutes while you pay.</p>
+                <p class="form-error" role="alert" data-details-error hidden></p>
+                <button class="button tk-primary" type="submit">Continue to payment</button>
+              </aside>
+            </form>
+          </div>
+        )
+      }
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { categoryLabel, money, releaseLabel } from "../../lib/ticketing/catalog.mjs";
+
+  type Offer = { category: string; status: string; release: string | null; priceCents: number | null; max: number };
+
+  const clock = document.querySelector<HTMLElement>("[data-countdown]");
+  if (clock) {
+    const launch = Date.parse(clock.dataset.countdown ?? "");
+    const tick = () => {
+      const left = Math.max(0, launch - Date.now());
+      const parts: Record<string, number> = {
+        days: Math.floor(left / 86_400_000),
+        hours: Math.floor(left / 3_600_000) % 24,
+        minutes: Math.floor(left / 60_000) % 60,
+        seconds: Math.floor(left / 1000) % 60,
+      };
+      for (const [unit, value] of Object.entries(parts)) {
+        const node = clock.querySelector(`[data-unit="${unit}"]`);
+        if (node) node.textContent = String(value).padStart(2, "0");
+      }
+      if (left <= 0) window.setTimeout(() => location.reload(), 1500 + Math.random() * 3000);
+      else window.setTimeout(tick, 1000);
+    };
+    tick();
+  }
+
+  async function post(path: string, body: unknown) {
+    try {
+      const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      return await response.json();
+    } catch {
+      return { ok: false, message: "We couldn’t reach the server. Check your connection and try again." };
+    }
+  }
+
+  function show(node: HTMLElement | null, message = "") {
+    if (!node) return;
+    node.textContent = message;
+    node.hidden = !message;
+  }
+
+  const shop = document.querySelector<HTMLElement>("[data-shop]");
+  if (shop) {
+    let offers: Offer[] = JSON.parse(shop.dataset.offers ?? "[]");
+    let chosen: Offer | null = null;
+    let requestKey = crypto.randomUUID();
+    const form = shop.querySelector<HTMLFormElement>("[data-details]")!;
+    const qty = form.querySelector<HTMLSelectElement>("#tk-qty")!;
+    const submit = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
+    const shopError = shop.querySelector<HTMLElement>("[data-shop-error]");
+    const detailsError = shop.querySelector<HTMLElement>("[data-details-error]");
+
+    const setStep = (step: number) => {
+      document.querySelectorAll<HTMLElement>("[data-step]").forEach((item) => {
+        const n = Number(item.dataset.step);
+        item.classList.toggle("is-done", n < step);
+        if (n === step) item.setAttribute("aria-current", "step");
+        else item.removeAttribute("aria-current");
+      });
+    };
+
+    const summary = () => {
+      if (!chosen?.priceCents) return;
+      const n = Number(qty.value) || 1;
+      const total = money(n * chosen.priceCents);
+      form.querySelector("[data-sum-label]")!.textContent = `${n} × ${categoryLabel(chosen.category)}`;
+      form.querySelector("[data-sum-line]")!.textContent = total;
+      form.querySelector("[data-sum-total]")!.textContent = total;
+    };
+
+    const fillQuantity = (max: number) => {
+      const keep = Math.min(Number(qty.value) || 1, max);
+      if (qty.options.length !== max) {
+        qty.replaceChildren(...Array.from({ length: max }, (_, i) => new Option(String(i + 1), String(i + 1))));
+      }
+      qty.value = String(keep);
+    };
+
+    const render = () => {
+      for (const offer of offers) {
+        const card = shop.querySelector<HTMLElement>(`[data-offer="${offer.category}"]`)!;
+        const soldOut = offer.status === "sold_out";
+        card.querySelector<HTMLElement>('[data-when="open"]')!.hidden = soldOut;
+        card.querySelector<HTMLElement>('[data-when="sold_out"]')!.hidden = !soldOut;
+        card.querySelector("[data-release]")!.textContent = releaseLabel(offer.release);
+        card.querySelector("[data-price]")!.textContent = offer.priceCents ? money(offer.priceCents) : "";
+        card.querySelector<HTMLElement>("[data-reserved]")!.hidden = offer.status !== "reserved";
+        const button = card.querySelector<HTMLButtonElement>("[data-choose]")!;
+        const selected = chosen?.category === offer.category;
+        button.disabled = offer.status !== "available";
+        button.setAttribute("aria-pressed", String(selected));
+        button.textContent = selected ? "Selected" : `Select ${categoryLabel(offer.category)}`;
+        card.classList.toggle("is-selected", selected);
+      }
+      form.hidden = !chosen;
+      setStep(chosen ? 2 : 1);
+      if (chosen) {
+        fillQuantity(chosen.max);
+        summary();
+      }
+    };
+
+    const refresh = async () => {
+      try {
+        const response = await fetch("/api/tickets/status?offers=1");
+        const data = await response.json();
+        if (!response.ok) return;
+        if (!data.open) return location.reload();
+        offers = data.offers;
+        if (chosen) {
+          const next = offers.find((offer) => offer.category === chosen!.category);
+          if (!next || next.status !== "available" || next.release !== chosen.release) {
+            show(shopError, next?.status === "available"
+              ? `${categoryLabel(next.category)} is now ${money(next.priceCents)}. Please select it again to continue.`
+              : `${categoryLabel(chosen.category)} is no longer available.`);
+            chosen = null;
+          } else chosen = next;
+        }
+        render();
+      } catch {
+        /* Keep the current view; the server re-checks on submit. */
+      }
+    };
+
+    shop.querySelectorAll<HTMLElement>("[data-offer]").forEach((card) => {
+      card.querySelector("[data-choose]")!.addEventListener("click", () => {
+        chosen = offers.find((offer) => offer.category === card.dataset.offer) ?? null;
+        requestKey = crypto.randomUUID();
+        show(shopError);
+        show(detailsError);
+        render();
+        form.scrollIntoView({ block: "start" });
+        qty.focus({ preventScroll: true });
+      });
+    });
+
+    qty.addEventListener("change", summary);
+    form.addEventListener("input", () => (requestKey = crypto.randomUUID()));
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!chosen || submit.disabled) return;
+      const data = new FormData(form);
+      submit.disabled = true;
+      submit.textContent = "Reserving…";
+      show(detailsError);
+      const result = await post("/api/tickets/reserve", {
+        category: chosen.category,
+        release: chosen.release,
+        unitCents: chosen.priceCents,
+        quantity: Number(data.get("quantity")),
+        firstName: data.get("firstName"),
+        lastName: data.get("lastName"),
+        email: data.get("email"),
+        phone: data.get("phone"),
+        acceptTerms: data.get("acceptTerms") === "on",
+        terms: shop.dataset.terms,
+        requestKey,
+      });
+      if (result.ok) return location.assign(result.next);
+      submit.disabled = false;
+      submit.textContent = "Continue to payment";
+      if (result.code === "terms") return location.reload();
+      await refresh();
+      if (chosen) show(detailsError, result.message);
+      else {
+        show(shopError, result.message);
+        shopError?.scrollIntoView({ block: "center" });
+      }
+    });
+
+    shop.querySelectorAll<HTMLFormElement>("[data-waitlist]").forEach((waitlist) => {
+      waitlist.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const data = new FormData(waitlist);
+        const button = waitlist.querySelector("button")!;
+        const error = waitlist.querySelector<HTMLElement>(".form-error");
+        button.disabled = true;
+        show(error);
+        const result = await post("/api/tickets/waitlist", {
+          category: waitlist.dataset.waitlist,
+          name: data.get("name"),
+          email: data.get("email"),
+          quantity: Number(data.get("quantity")),
+        });
+        button.disabled = false;
+        if (!result.ok) return show(error, result.message);
+        waitlist.hidden = true;
+        waitlist.parentElement!.querySelector<HTMLElement>("[data-waitlisted]")!.hidden = false;
+      });
+    });
+
+    window.setInterval(() => {
+      if (!document.hidden && !submit.disabled) refresh();
+    }, 15000);
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) location.reload();
+    });
+  }
+</script>

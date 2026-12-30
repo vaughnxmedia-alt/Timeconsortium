@@ -1,0 +1,199 @@
+---
+export const prerender = false;
+
+import "../../../styles/tickets.css";
+import Base from "../../../layouts/Base.astro";
+import EventBar from "../../../components/EventBar.astro";
+import HqShell from "../../../components/HqShell.astro";
+import { isStaff } from "../../../lib/backend/staff";
+import { categoryLabel, summarize } from "../../../lib/ticketing/catalog.mjs";
+import { databaseConfigured, guestName, lane, rpc, type Report } from "../../../lib/ticketing/db";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect("/staff?next=/staff/tickets/check-in");
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+const report = databaseConfigured() ? await rpc<Report>("report", { p_env: lane() }).catch(() => null) : null;
+const totals = summarize(report?.orders ?? []);
+const guests = (report?.orders ?? [])
+  .filter((order) => order.status === "paid")
+  .flatMap((order) => order.passes.filter((p) => p.status !== "void").map((pass) => ({ order, pass })))
+  .sort((a, b) => a.order.last_name.localeCompare(b.order.last_name));
+---
+
+<Base hq title="Check-in | Timeless Consortium" description="Private guest check-in." path="/staff/tickets/check-in" robots="noindex, nofollow">
+  <HqShell member={member} path="/staff/tickets/check-in">
+    <EventBar current="tickets" />
+    <h1 class="hq-title">Guest check-in</h1>
+    <div class="tk-desk">
+      {lane() === "sandbox" && <p class="tk-test">Sandbox check-in. Only test tickets work here.</p>}
+      <p><a href="/staff/tickets">Back to tickets</a> · <strong data-count>{totals.checkedIn}</strong> of {totals.expected} checked in</p>
+      {!report ? <p class="preview-note">Online ticketing is not set up.</p> : (
+        <>
+          <div class="hq-panel tk-scan">
+            <h2>Scan a ticket</h2>
+            <div class="tk-actions" style="margin-top:0.75rem">
+              <button class="button tk-primary" type="button" data-scan>Start camera</button>
+            </div>
+            <video playsinline muted hidden aria-label="Camera preview"></video>
+            <form class="form tk-inline" data-manual>
+              <div class="field"><label for="code">Ticket code</label><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required /></div>
+              <button class="button" type="submit">Check in</button>
+            </form>
+            <div class="tk-result" role="status" aria-live="assertive" data-result hidden>
+              <h2></h2>
+              <p data-who></p>
+              <p data-what></p>
+            </div>
+          </div>
+          <div class="hq-panel">
+            <h2>Guest list</h2>
+            <div class="field" style="max-width:22rem;margin-top:0.75rem">
+              <label for="find">Find a guest</label>
+              <input id="find" type="search" data-find placeholder="Name or order" />
+            </div>
+            {guests.length === 0 ? <p>No guests yet.</p> : (
+              <div class="tk-scroll"><table class="hq-table" style="min-width:0">
+                <thead><tr><th>Guest</th><th>Ticket</th><th>Status</th></tr></thead>
+                <tbody>{guests.map(({ order, pass }) => (
+                  <tr data-guest={pass.code}>
+                    <td>{guestName(order)}<br /><small>{order.reference}</small></td>
+                    <td>{categoryLabel(order.category)}<br /><small>{pass.position} of {order.quantity}{order.kind !== "paid" && ` · ${order.kind}`}</small></td>
+                    <td>{pass.status === "checked_in" ? <span class="tk-ok">Checked in</span> : <button class="button" type="button" data-admit={pass.code}>Check in</button>}</td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  </HqShell>
+</Base>
+
+<script>
+  import { categoryLabel } from "../../../lib/ticketing/catalog.mjs";
+
+  const result = document.querySelector<HTMLElement>("[data-result]");
+  const manual = document.querySelector<HTMLFormElement>("[data-manual]");
+  const scan = document.querySelector<HTMLButtonElement>("[data-scan]");
+  const video = document.querySelector("video");
+  const count = document.querySelector<HTMLElement>("[data-count]");
+  const titles: Record<string, string> = {
+    checked_in: "Welcome in",
+    duplicate: "Already checked in",
+    void: "Ticket cancelled",
+    refund_pending: "Refund in progress",
+    invalid: "Ticket not recognized",
+  };
+  let busy = false;
+
+  function show(ok: boolean, title: string, who = "", what = "") {
+    if (!result) return;
+    result.hidden = false;
+    result.className = `tk-result ${ok ? "tk-ok" : "tk-bad"}`;
+    result.querySelector("h2")!.textContent = title;
+    result.querySelector("[data-who]")!.textContent = who;
+    result.querySelector("[data-what]")!.textContent = what;
+  }
+
+  async function admit(code: string) {
+    if (busy) return;
+    busy = true;
+    try {
+      const response = await fetch("/api/staff-checkin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
+      const data = await response.json();
+      if (!data.ok) return show(false, "Could not check in", data.message ?? "Try again.");
+      const ok = data.result === "checked_in";
+      const at = data.checked_in_at ? new Date(data.checked_in_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
+      show(
+        ok,
+        titles[data.result] ?? "Ticket not recognized",
+        data.guest ? `${data.guest}${data.organization ? ` · ${data.organization}` : ""}` : "Check the code or find the guest below.",
+        data.guest ? `${categoryLabel(data.category)} · Ticket ${data.position} of ${data.quantity} · ${data.reference}${data.result === "duplicate" ? ` · Scanned at ${at} by ${data.checked_in_by}` : ""}` : "",
+      );
+      navigator.vibrate?.(ok ? 80 : [80, 60, 80]);
+      if (ok && count) count.textContent = String(Number(count.textContent) + 1);
+      if (ok || data.result === "duplicate") {
+        const button = [...document.querySelectorAll<HTMLElement>("[data-admit]")].find((b) => b.dataset.admit === code.replace(/[\s-]/g, "").toUpperCase());
+        if (button) {
+          const mark = document.createElement("span");
+          mark.className = "tk-ok";
+          mark.textContent = "Checked in";
+          button.replaceWith(mark);
+        }
+      }
+    } catch {
+      show(false, "Could not check in", "Check the connection and try again.");
+    } finally {
+      busy = false;
+    }
+  }
+
+  manual?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = manual.querySelector("input")!;
+    await admit(input.value);
+    input.value = "";
+    input.focus();
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-admit]").forEach((button) =>
+    button.addEventListener("click", () => admit(button.dataset.admit!)),
+  );
+  const find = document.querySelector<HTMLInputElement>("[data-find]");
+  find?.addEventListener("input", () => {
+    const query = find.value.trim().toLowerCase();
+    document.querySelectorAll<HTMLElement>("[data-guest]").forEach((row) => {
+      row.hidden = Boolean(query) && !row.textContent?.toLowerCase().includes(query);
+    });
+  });
+
+  let stream: MediaStream | null = null;
+  function stop() {
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
+    if (video) video.hidden = true;
+    if (scan) scan.textContent = "Start camera";
+  }
+  scan?.addEventListener("click", async () => {
+    if (stream) return stop();
+    if (!video) return;
+    try {
+      const { default: jsQR } = await import("jsqr");
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      video.srcObject = stream;
+      video.hidden = false;
+      await video.play();
+      scan.textContent = "Stop camera";
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d", { willReadFrequently: true })!;
+      let last = "";
+      let lastAt = 0;
+      const frame = async () => {
+        if (!stream) return;
+        if (video.videoWidth && !busy) {
+          const scale = Math.min(1, 640 / video.videoWidth);
+          canvas.width = video.videoWidth * scale;
+          canvas.height = video.videoHeight * scale;
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const image = context.getImageData(0, 0, canvas.width, canvas.height);
+          const found = jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" });
+          if (found?.data) {
+            // A code held in front of the camera counts once; it must leave view to scan again.
+            if (found.data !== last || Date.now() - lastAt > 3000) {
+              last = found.data;
+              await admit(found.data);
+            }
+            lastAt = Date.now();
+          }
+        }
+        window.setTimeout(frame, 150);
+      };
+      frame();
+    } catch {
+      stop();
+      show(false, "Camera unavailable", "Allow camera access, or enter the ticket code.");
+    }
+  });
+  window.addEventListener("pagehide", stop);
+</script>

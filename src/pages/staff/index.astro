@@ -4,7 +4,7 @@ export const prerender = false;
 import Base from "../../layouts/Base.astro";
 import HqShell from "../../components/HqShell.astro";
 import { event } from "../../config/site";
-import { listTicketOrders, ticketSummary } from "../../lib/backend/orders";
+import { listAllTicketOrders, ticketSummary } from "../../lib/backend/orders";
 import { squareConfigured } from "../../lib/backend/square";
 import { isStaff, ownerPasswordNeeded } from "../../lib/backend/staff";
 import { listQueue, listSubscribers } from "../../lib/vendor/server";
@@ -18,7 +18,7 @@ const setupEmail = member ? "" : await ownerPasswordNeeded();
 const error = Astro.url.searchParams.get("error") ?? "";
 
 const people = member ? await listSubscribers() : [];
-const orders = member ? await listTicketOrders() : [];
+const orders = member ? await listAllTicketOrders() : [];
 const summary = ticketSummary(orders);
 const queue = member ? await listQueue() : { vendors: [], sponsors: [] };
 const confirmedVendors = queue.vendors.filter((item) => item.status === "confirmed").length;

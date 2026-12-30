@@ -4,6 +4,7 @@ export const prerender = false;
 import Base from "../../../layouts/Base.astro";
 import EventBar from "../../../components/EventBar.astro";
 import HqSeries from "../../../components/HqSeries.astro";
+import TicketDesk from "../../../components/TicketDesk.astro";
 import HqShell from "../../../components/HqShell.astro";
 import { listTicketOrders, ticketSummary } from "../../../lib/backend/orders";
 import { squareConfigured } from "../../../lib/backend/square";
@@ -45,6 +46,8 @@ function money(cents: number) {
     <EventBar current="tickets" />
     <h1 class="hq-title">Tickets</h1>
       {error && <p class="form-error" role="alert">{error}</p>}
+      <TicketDesk member={member} />
+      <h2>Recorded orders</h2>
       {
         squareReady ? (
           <p>Square ticket payments are included below and labeled Square.</p>

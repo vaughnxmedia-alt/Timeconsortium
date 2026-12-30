@@ -6,8 +6,10 @@
  * - phase "updates": buttons say “Join the List” and open the ticket-release
  *   signup form. RESEND_API_KEY, RESEND_FROM_WELCOME, and RESEND_FROM_OFFICE
  *   must be set; success shows only after Resend accepts the signup email.
- * - phase "sales" + checkoutUrl: buttons say “Get Tickets”.
- * - signupUrl is unused for the on-site form; keep checkoutUrl blank until sales.
+ * - Once online sales open at launchAt, buttons switch to “Get Tickets” and
+ *   link to /tickets. Sales open only after the owner approves the settings in
+ *   /staff/tickets and TICKETS_SALES_APPROVED=true is set in Vercel.
+ * - Prices and inventory live in src/lib/ticketing/catalog.mjs.
  *
  * Hotel
  * - Set confirmed to true only when the name and other details are approved.
@@ -430,7 +432,7 @@ export const pages = {
 export const tickets = {
   /** "updates" before sales open. "sales" once checkout is ready. */
   phase: "updates" as "updates" | "sales",
-  /** Midnight Central Time. The homepage countdown ends here. Checkout stays closed until phase is "sales" and checkoutUrl is set. */
+  /** Midnight Central Time. The countdown ends and approved online sales open here. */
   launchAt: "2027-01-01T00:00:00-06:00",
   signupUrl: "",
   checkoutUrl: "",

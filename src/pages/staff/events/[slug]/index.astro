@@ -5,7 +5,7 @@ import Base from "../../../../layouts/Base.astro";
 import EventBar from "../../../../components/EventBar.astro";
 import HqShell from "../../../../components/HqShell.astro";
 import { getDeskEvent } from "../../../../lib/backend/events";
-import { listTicketOrders, ticketSummary } from "../../../../lib/backend/orders";
+import { listAllTicketOrders, ticketSummary } from "../../../../lib/backend/orders";
 import { isStaff } from "../../../../lib/backend/staff";
 import { listQueue, listSubscribers } from "../../../../lib/vendor/server";
 
@@ -20,7 +20,7 @@ const occasion = await getDeskEvent(slug);
 if (!occasion) Astro.response.status = 404;
 
 const people = occasion?.builtin ? await listSubscribers() : [];
-const orders = occasion?.builtin ? await listTicketOrders() : [];
+const orders = occasion?.builtin ? await listAllTicketOrders() : [];
 const summary = ticketSummary(orders);
 const queue = occasion?.builtin ? await listQueue() : { vendors: [], sponsors: [] };
 ---

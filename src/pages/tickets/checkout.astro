@@ -1,0 +1,189 @@
+---
+export const prerender = false;
+
+import Base from "../../layouts/Base.astro";
+import TicketMast from "../../components/TicketMast.astro";
+import { categoryLabel, money, releaseLabel } from "../../lib/ticketing/catalog.mjs";
+import { guestName, lane } from "../../lib/ticketing/db";
+import { HOLD_COOKIE } from "../../lib/ticketing/http";
+import { currentOrder } from "../../lib/ticketing/service";
+import { applicationId, locationId, sdkUrl } from "../../lib/ticketing/square";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const token = Astro.cookies.get(HOLD_COOKIE)?.value ?? "";
+const order = await currentOrder(token);
+if (order?.status === "paid") return Astro.redirect(`/tickets/order/${token}`);
+const remaining = order?.expires_at ? Math.max(0, Date.parse(order.expires_at) - Date.parse(order.server_now)) : 0;
+const title =
+  order?.status === "held" ? "Payment" : order?.status === "processing" ? "Confirming payment" : order?.status === "failed" ? "Payment not completed" : "Reservation ended";
+---
+
+<Base title="Checkout | Timeless Consortium" description="Secure ticket checkout." path="/tickets/checkout" robots="noindex, nofollow">
+  <TicketMast title={title} step={order?.status === "held" || order?.status === "processing" ? 3 : 0} />
+  <div class="page-body tk-body">
+    <div class="page-body-inner tk-inner">
+      {
+        order?.status === "held" ? (
+          <div class="tk-grid">
+            <form
+              class="form tk-pay"
+              data-pay
+              data-remaining={remaining}
+              data-app={applicationId()}
+              data-location={locationId()}
+              data-amount={(order.total_cents / 100).toFixed(2)}
+              data-first={order.first_name}
+              data-last={order.last_name}
+              data-email={order.email}
+            >
+              <p class="tk-banner" role="timer">Your tickets are held for <strong data-timer>{Math.floor(remaining / 60000)}:{String(Math.floor(remaining / 1000) % 60).padStart(2, "0")}</strong></p>
+              <h2 class="tk-heading">Card details</h2>
+              {lane() === "sandbox" && (
+                <p class="tk-muted">Square test card: 4111 1111 1111 1111, CVV 111, any future date, ZIP 94103. Use CVV 911 to test a failed payment.</p>
+              )}
+              <div id="tk-card" class="tk-card"></div>
+              <p class="tk-muted" role="status" data-pay-status>Loading secure payment…</p>
+              <p class="form-error" role="alert" data-pay-error hidden></p>
+              <button class="button tk-primary" type="submit" disabled>Pay {money(order.total_cents)}</button>
+              <button class="tk-link" type="button" data-cancel>Cancel and choose again</button>
+              <p class="tk-muted">Payments are processed securely by Square.</p>
+            </form>
+            <aside class="tk-summary" aria-label="Order summary">
+              <h3>Your order</h3>
+              <dl>
+                <div><dt>{order.quantity} × {categoryLabel(order.category)}<br /><small>{releaseLabel(order.release)} · {money(order.unit_cents)} each</small></dt><dd>{money(order.total_cents)}</dd></div>
+                <div class="tk-total"><dt>Total</dt><dd>{money(order.total_cents)} USD</dd></div>
+              </dl>
+              <p class="tk-muted">{guestName(order)}<br />{order.email}<br />{order.phone}</p>
+            </aside>
+            <script is:inline src={sdkUrl()}></script>
+          </div>
+        ) : order?.status === "processing" ? (
+          <div class="tk-narrow" data-pending>
+            <p class="tk-lede" role="status">We’re waiting for Square to confirm your payment.</p>
+            <p>Please don’t pay again. Your tickets stay reserved, and we’ll email {order.email} as soon as the payment is confirmed. This page will update automatically.</p>
+            <p class="tk-muted">Reference {order.reference}</p>
+          </div>
+        ) : order?.status === "failed" ? (
+          <div class="tk-narrow">
+            <p class="form-error" role="alert">{order.failure || "The payment was not completed."}</p>
+            <p>You were not charged, and the reserved tickets were released. You can try again with another card.</p>
+            <a class="button tk-primary" href="/tickets">Try again</a>
+          </div>
+        ) : (
+          <div class="tk-narrow">
+            <p class="tk-lede">This reservation is no longer active.</p>
+            <p>Reservations last 10 minutes. You were not charged.</p>
+            <a class="button tk-primary" href="/tickets">Choose tickets</a>
+          </div>
+        )
+      }
+    </div>
+  </div>
+</Base>
+
+<script>
+  type Card = {
+    attach(selector: string): Promise<void>;
+    tokenize(details?: Record<string, unknown>): Promise<{ status: string; token?: string }>;
+  };
+  type SquareSdk = { payments(app: string, location: string): { card(): Promise<Card> } };
+
+  const send = (path: string, body: unknown) =>
+    fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  if (document.querySelector("[data-pending]")) {
+    const poll = async () => {
+      try {
+        const data = await (await fetch("/api/tickets/hold")).json();
+        if (data.status && data.status !== "processing") return location.replace(data.next ?? "/tickets");
+      } catch {
+        /* Try again on the next poll. */
+      }
+      window.setTimeout(poll, 5000);
+    };
+    window.setTimeout(poll, 4000);
+  }
+
+  const form = document.querySelector<HTMLFormElement>("[data-pay]");
+  if (form) {
+    const deadline = Date.now() + Number(form.dataset.remaining);
+    const timer = form.querySelector<HTMLElement>("[data-timer]")!;
+    const status = form.querySelector<HTMLElement>("[data-pay-status]")!;
+    const error = form.querySelector<HTMLElement>("[data-pay-error]")!;
+    const button = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
+    const cancel = form.querySelector<HTMLButtonElement>("[data-cancel]")!;
+    const label = button.textContent;
+    let busy = false;
+    const fail = (message: string) => {
+      error.textContent = message;
+      error.hidden = !message;
+    };
+
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      timer.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+      if (left === 0 && !busy) location.reload();
+    };
+    window.setInterval(tick, 1000);
+
+    cancel.addEventListener("click", async () => {
+      cancel.disabled = true;
+      await send("/api/tickets/hold", { action: "cancel" }).catch(() => undefined);
+      location.assign("/tickets");
+    });
+
+    try {
+      const sdk = (window as unknown as { Square?: SquareSdk }).Square;
+      if (!sdk) throw new Error("Square SDK unavailable");
+      const card = await sdk.payments(form.dataset.app!, form.dataset.location!).card();
+      await card.attach("#tk-card");
+      status.textContent = "";
+      button.disabled = false;
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (busy) return;
+        busy = true;
+        button.disabled = cancel.disabled = true;
+        button.textContent = "Processing…";
+        fail("");
+        const reset = (message: string) => {
+          busy = false;
+          button.disabled = cancel.disabled = false;
+          button.textContent = label;
+          status.textContent = "";
+          fail(message);
+        };
+        let source = "";
+        try {
+          const result = await card.tokenize({
+            amount: form.dataset.amount,
+            currencyCode: "USD",
+            intent: "CHARGE",
+            customerInitiated: true,
+            sellerKeyedIn: false,
+            billingContact: { givenName: form.dataset.first, familyName: form.dataset.last, email: form.dataset.email, countryCode: "US" },
+          });
+          if (result.status === "OK" && result.token) source = result.token;
+        } catch {
+          /* Reported below. */
+        }
+        if (!source) return reset("Please check your card details and try again.");
+        status.textContent = "Processing your payment. Please keep this page open.";
+        try {
+          const response = await send("/api/tickets/pay", { source });
+          const data = await response.json();
+          if (data.ok) return location.replace(data.next);
+          if (response.status < 500) return reset(data.message);
+        } catch {
+          /* The outcome is unknown, so ask the server. */
+        }
+        location.reload();
+      });
+    } catch {
+      status.textContent = "";
+      fail("Secure payment could not load. Please refresh the page or try another browser.");
+    }
+  }
+</script>

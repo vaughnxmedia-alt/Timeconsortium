@@ -13,6 +13,10 @@ export type Letter = {
   kicker?: string;
   /** Optional single-line place. Other letters keep venue and city on two lines. */
   placeLine?: string;
+  /** Label and value rows, used for ticket receipts. */
+  details?: { label: string; value: string }[];
+  /** Individual digital tickets. `image` is a cid: or data: URL. */
+  passes?: { title: string; caption: string; code: string; image: string }[];
 };
 
 const serif = "'Cormorant Garamond', Palatino, 'Palatino Linotype', Georgia, serif";
@@ -55,6 +59,20 @@ export function renderLetter(letter: Letter) {
         `<p style="margin:0 0 16px;font-family:${sans};font-size:17px;line-height:1.55;color:#241018;">${rich(paragraph)}</p>`,
     )
     .join("");
+  const details = letter.details?.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px;border-top:1px solid #c4a15a;">${letter.details
+        .map(
+          (row) =>
+            `<tr><td style="padding:9px 8px 9px 0;border-bottom:1px solid #dccfbe;font-family:${sans};font-size:14px;color:#4a3340;">${escapeHtml(row.label)}</td><td align="right" style="padding:9px 0;border-bottom:1px solid #dccfbe;font-family:${sans};font-size:15px;font-weight:600;color:#270716;">${escapeHtml(row.value)}</td></tr>`,
+        )
+        .join("")}</table>`
+    : "";
+  const passes = (letter.passes ?? [])
+    .map(
+      (pass) =>
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;border:1px solid #270716;"><tr><td align="center" bgcolor="#270716" style="background:#270716;padding:12px;font-family:${serif};font-size:22px;color:#f4ecdf;">${escapeHtml(pass.title)}</td></tr><tr><td align="center" bgcolor="#ffffff" style="background:#ffffff;padding:18px;"><img src="${escapeHtml(pass.image)}" width="200" height="200" alt="QR code ${escapeHtml(pass.code)}" style="display:block;margin:0 auto;border:0;"><p style="margin:10px 0 4px;font-family:${sans};font-size:15px;color:#241018;">${escapeHtml(pass.caption)}</p><p style="margin:0;font-family:Menlo,Consolas,monospace;font-size:13px;letter-spacing:0.08em;color:#4a3340;">${escapeHtml(pass.code)}</p></td></tr></table>`,
+    )
+    .join("");
   const note = letter.note
     ? `<p style="margin:22px 0 0;font-family:${sans};font-size:14px;line-height:1.5;color:#4a3340;">${rich(letter.note)}</p>`
     : "";
@@ -93,7 +111,7 @@ export function renderLetter(letter: Letter) {
           <td bgcolor="#f3eadf" style="background:#f3eadf;padding:32px 32px 8px;">
             <h1 style="margin:0 0 16px;font-family:${serif};font-size:32px;line-height:1.1;font-weight:500;color:#270716;">${escapeHtml(letter.heading)}</h1>
             ${paragraphs}
-            ${button}
+            ${details}${passes}${button}
             ${note}
           </td>
         </tr>
@@ -124,6 +142,9 @@ export function renderLetter(letter: Letter) {
     letter.heading,
     "",
     ...letter.paragraphs.flatMap((paragraph) => [paragraph, ""]),
+    ...(letter.details ?? []).map((row) => `${row.label}: ${row.value}`),
+    ...(letter.details?.length ? [""] : []),
+    ...(letter.passes ?? []).flatMap((pass) => [`${pass.title} - ${pass.caption}`, `Code: ${pass.code}`, ""]),
     letter.button ? `${letter.button.label}: ${letter.button.href}` : "",
     "",
     letter.note || "",

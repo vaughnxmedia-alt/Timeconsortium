@@ -26,7 +26,17 @@ export type TicketView =
   | { mode: "signup"; label: string; href: string }
   | { mode: "pending"; label: string; message: string; previewNote: string };
 
+/** Preview and local builds sell sandbox tickets immediately. */
+export const sandboxTicketing =
+  process.env.VERCEL_ENV === "preview" ||
+  process.env.VERCEL_ENV === "development" ||
+  (isPreview && process.env.TICKETING_LOCAL_PREVIEW === "true");
+
 export function ticketView(path = "/"): TicketView {
+  if (sandboxTicketing && tickets.phase === "updates") {
+    return { mode: "link", href: "/tickets", label: "Get Tickets" };
+  }
+
   if (tickets.phase === "sales" && isHttp(tickets.checkoutUrl)) {
     return { mode: "link", href: clean(tickets.checkoutUrl), label: "Get Tickets" };
   }

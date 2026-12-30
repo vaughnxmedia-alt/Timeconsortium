@@ -14,11 +14,25 @@ const contentSecurityPolicy = [
   "frame-ancestors 'none'",
 ].join("; ");
 
-export const onRequest = defineMiddleware(async (_context, next) => {
+const localSquare = !process.env.VERCEL && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.TICKETING_LOCAL_SQUARE_URL ?? "")
+  ? ` ${process.env.TICKETING_LOCAL_SQUARE_URL}`
+  : "";
+const squareCdn = `https://web.squarecdn.com https://sandbox.web.squarecdn.com${localSquare}`;
+// Keep in step with the /tickets/checkout rule in vercel.json.
+const checkoutPolicy = contentSecurityPolicy
+  .replace("script-src 'self' 'unsafe-inline'", `script-src 'self' 'unsafe-inline' ${squareCdn}`)
+  .replace("style-src 'self' 'unsafe-inline'", `style-src 'self' 'unsafe-inline' ${squareCdn}`)
+  .replace("font-src 'self'", "font-src 'self' https://square-fonts-production-f.squarecdn.com https://d1g145x70srn7h.cloudfront.net")
+  .replace("connect-src 'self'", `connect-src 'self' ${squareCdn} https://pci-connect.squareup.com https://pci-connect.squareupsandbox.com https://o160250.ingest.sentry.io`)
+  + `; frame-src 'self' ${squareCdn}`;
+
+export const onRequest = defineMiddleware(async (context, next) => {
   const response = await next();
-  response.headers.set("Content-Security-Policy", contentSecurityPolicy);
+  const path = context.url.pathname;
+  response.headers.set("Content-Security-Policy", path === "/tickets/checkout" ? checkoutPolicy : contentSecurityPolicy);
   response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  response.headers.set("Referrer-Policy", path.startsWith("/tickets/order/") ? "no-referrer" : "strict-origin-when-cross-origin");
+  const camera = path === "/staff/tickets/check-in" ? "camera=(self)" : "camera=()";
+  response.headers.set("Permissions-Policy", `${camera}, microphone=(), geolocation=()`);
   return response;
 });
