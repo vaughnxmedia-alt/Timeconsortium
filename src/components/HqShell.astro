@@ -1,6 +1,11 @@
 ---
 import type { StaffViewer } from "../lib/backend/staff";
 import { staffInitials } from "../lib/backend/staff";
+import { listDeskEvents } from "../lib/backend/events";
+import { lane } from "../lib/ticketing/db";
+import { dateContext } from "../lib/analytics/model.mjs";
+import { activeDepartment, dateFiltersApply, dayString, departments, eventSelection, scopedHref } from "../lib/hq/navigation.mjs";
+import "../styles/hq-platform.css";
 
 interface Props {
   member: StaffViewer;
@@ -8,44 +13,54 @@ interface Props {
 }
 
 const { member, path } = Astro.props;
-const items = [
-  { href: "/staff", label: "Overview" },
-  { href: "/staff/events", label: "Events" },
-];
-if (member.role === "owner") items.push({ href: "/staff/team", label: "Team" });
-
-function current(href: string) {
-  if (href === "/staff") return path === "/staff";
-  if (href === "/staff/events") {
-    return (
-      path.startsWith("/staff/events") ||
-      path.startsWith("/staff/tickets") ||
-      path.startsWith("/staff/subscribers") ||
-      path.startsWith("/staff/vendors") ||
-      path.startsWith("/staff/partners") ||
-      path.startsWith("/staff/analytics")
-    );
-  }
-  return path === href || path.startsWith(`${href}/`);
-}
-
+const events = await listDeskEvents();
+const selection = eventSelection(Astro.url, events);
+const dates = dateContext(Astro.url.searchParams);
+const filters = {
+  event: selection,
+  from: dayString(Astro.url.searchParams.get("from")) || dates.from || "",
+  to: dayString(Astro.url.searchParams.get("to")) || dates.to || "",
+};
+const department = activeDepartment(path);
+const selectedPath = ({
+  "/staff/events": "/staff/settings/events",
+  "/staff/team": "/staff/settings/team",
+  "/staff/subscribers": "/staff/audience/waitlist",
+} as Record<string, string>)[path] ?? path;
+const eventOperations = /^\/staff\/(?:events\/|vendors(?:\/|$)|partners(?:\/|$))/.test(path);
+const selectorTarget = eventOperations ? "/staff/settings/events" : path;
+const items = departments.map((group) => ({
+  ...group,
+  pages: group.pages.filter((item) => !item.ownerOnly || member.role === "owner"),
+}));
+const searchPages = Array.from(new Map(items.flatMap((group) => group.pages.map((item) => [
+  item.href, { ...item, keyword: group.label },
+] as const))).values());
 const initials = staffInitials(member.email);
 ---
 
 <div class="hq">
-  <input id="hq-nav-toggle" class="hq-toggle" type="checkbox" />
+  <input id="hq-nav-toggle" class="hq-toggle" type="checkbox" aria-label="Show HQ navigation" aria-controls="hq-navigation" />
   <aside class="hq-side">
     <p class="hq-brand">
       <span>Timeless</span>
       <span>Consortium</span>
     </p>
-    <label class="hq-menu" for="hq-nav-toggle">Menu</label>
-    <nav aria-label="HQ">
+    <label class="hq-menu" for="hq-nav-toggle">Departments</label>
+    <nav id="hq-navigation" aria-label="HQ departments">
       {
-        items.map((item) => (
-          <a href={item.href} aria-current={current(item.href) ? "page" : undefined}>
-            {item.label}
-          </a>
+        items.map((group) => (
+          <details class="hq-department" open={department === group.mark}>
+            <summary><small aria-hidden="true">{group.mark}</small>{group.label}</summary>
+            <ul>
+              {group.pages.map((item) => (
+                <li><a href={scopedHref(item.href, filters)}
+                  aria-current={department === group.mark && selectedPath === item.href ? "page" : undefined}>
+                  {item.label}
+                </a></li>
+              ))}
+            </ul>
+          </details>
         ))
       }
     </nav>
@@ -55,25 +70,75 @@ const initials = staffInitials(member.email);
   </aside>
   <div class="hq-main">
     <header class="hq-top">
-      <p>Timeless Consortium HQ</p>
-      <label class="visually-hidden" for="hq-search">Search HQ</label>
-      <input id="hq-search" type="search" placeholder="Search HQ" autocomplete="off" />
+      <div class="hq-top-brand"><p>Timeless Consortium HQ</p><span class="hq-lane">{lane()}</span></div>
+      <form class="hq-top-context" method="get" action={selectorTarget}>
+        <label for="hq-event">Event</label>
+        <select id="hq-event" name="event">
+          {!selection && <option value="" selected disabled>Unknown event</option>}
+          <option value="all" selected={selection === "all"}>Organization-wide</option>
+          {events.map((item) => <option value={item.slug} selected={selection === item.slug}>{item.name}</option>)}
+        </select>
+        {dateFiltersApply(path) && <>
+          <label for="hq-from">From</label><input id="hq-from" name="from" type="date" value={filters.from} required />
+          <label for="hq-to">To</label><input id="hq-to" name="to" type="date" value={filters.to} required />
+        </>}
+        <button type="submit">Apply</button>
+      </form>
+      <div class="hq-global-search">
+        <label class="visually-hidden" for="hq-search">Search pages and events</label>
+        <input id="hq-search" type="search" placeholder="Search HQ" autocomplete="off" aria-controls="hq-search-results" aria-expanded="false" />
+        <div id="hq-search-results" class="hq-search-results" hidden>
+          <p aria-live="polite" data-count></p>
+          <ul>
+            {searchPages.map((item) => <li data-search={`${item.label} ${item.keyword}`}><a href={scopedHref(item.href, filters)}>{item.label}</a></li>)}
+            {events.map((item) => <li data-search={`${item.name} ${item.venue} event`}><a href={scopedHref("/staff/settings/events", { ...filters, event: item.slug })}>{item.name}</a></li>)}
+          </ul>
+        </div>
+      </div>
       <a class="hq-initials" href="/staff/account" aria-label="Account settings" title="Account settings">
         {member.hasAvatar ? <img src={`/api/staff-photo?${Date.now()}`} alt="" /> : initials}
       </a>
     </header>
     <div class="hq-canvas">
+      {!selection && <p class="form-error" role="alert">That event could not be found. Select an event to continue.</p>}
       <slot />
     </div>
   </div>
 </div>
 <script>
   const search = document.querySelector<HTMLInputElement>("#hq-search");
-  const targets = document.querySelectorAll<HTMLElement>(".review-card, .hq-row, .hq-activity li");
-  search?.addEventListener("input", () => {
-    const query = search.value.trim().toLowerCase();
-    targets.forEach((item) => {
-      item.hidden = Boolean(query) && !item.textContent?.toLowerCase().includes(query);
+  const results = document.querySelector<HTMLElement>("#hq-search-results");
+  if (search && results) {
+    const targets = [...results.querySelectorAll<HTMLElement>("[data-search]")];
+    const count = results.querySelector("[data-count]");
+    const close = () => {
+      results.hidden = true;
+      search.setAttribute("aria-expanded", "false");
+    };
+    const update = () => {
+      const terms = search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+      if (!terms.length) return close();
+      let matches = 0;
+      targets.forEach((item) => {
+        const matching = terms.every((term) => item.dataset.search?.toLowerCase().includes(term));
+        item.hidden = !matching || matches >= 12;
+        if (matching) matches++;
+      });
+      if (count) count.textContent = matches ? `${Math.min(matches, 12)} of ${matches} results` : "No matching pages or events.";
+      results.hidden = false;
+      search.setAttribute("aria-expanded", "true");
+    };
+    search.addEventListener("input", update);
+    search.addEventListener("focus", update);
+    search.parentElement?.addEventListener("focusout", (event) => {
+      if (!search.parentElement?.contains(event.relatedTarget as Node | null)) close();
     });
-  });
+    search.parentElement?.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") { search.focus(); close(); }
+      if (event.key === "ArrowDown" && event.target === search && !results.hidden) {
+        event.preventDefault();
+        results.querySelector<HTMLElement>("li:not([hidden]) a")?.focus();
+      }
+    });
+  }
 </script>

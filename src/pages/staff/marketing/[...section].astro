@@ -1,0 +1,285 @@
+---
+export const prerender = false;
+
+import Base from "../../../layouts/Base.astro";
+import HqShell from "../../../components/HqShell.astro";
+import MarketingCampaign from "../../../components/MarketingCampaign.astro";
+import { isStaff, verifiedStaffEmail } from "../../../lib/backend/staff";
+import { lane } from "../../../lib/ticketing/db";
+import {
+  campaigns, listSegments, marketingConfig, marketingContext, queueControls, queueReport, templates,
+} from "../../../lib/marketing/service";
+
+const pages = {
+  overview: ["Marketing & Communications", "Plan and monitor promotional email by event."],
+  campaigns: ["Campaigns", "Draft messages, choose a verified opt-in audience, and manage scheduled delivery."],
+  email: ["Email operations", "Test saved email in your own verified staff inbox before scheduling."],
+  sms: ["SMS operations", "SMS is disabled. No SMS messages can be queued or sent from HQ."],
+  templates: ["Email templates", "Reuse saved copy. Each revision preserves the previous version."],
+  reports: ["Campaign reports", "Aggregate email delivery and engagement, with no recipient details."],
+  automations: ["Automation controls", "Pause or resume the scheduled email queue and review recent activity."],
+};
+type Page = keyof typeof pages;
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect("/staff");
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+
+const route = Astro.params.section;
+if (route && (route === "overview" || !Object.hasOwn(pages, route))) {
+  return new Response("Not found", { status: 404, headers: Astro.response.headers });
+}
+const section = (route ?? "overview") as Page;
+const path = `/staff/marketing${route ? `/${route}` : ""}`;
+const [title, description] = pages[section];
+const slug = Astro.url.searchParams.get("event") ?? "all";
+const { event, events, valid } = await marketingContext(slug);
+if (!valid) Astro.response.status = 404;
+
+const config = marketingConfig();
+const owner = member.role === "owner";
+const eventId = event?.id ?? null;
+const action = "/api/marketing/staff";
+const needsCampaigns = section === "overview" || section === "campaigns" || section === "email";
+const [items, segments, templateList, control, reports, verifiedMailbox] = await Promise.all([
+  valid && needsCampaigns ? campaigns(eventId).catch(() => null) : Promise.resolve([]),
+  valid && (section === "campaigns" || section === "email") ? listSegments().catch(() => null) : Promise.resolve([]),
+  valid && (section === "templates" || section === "campaigns") ? templates().catch(() => null) : Promise.resolve([]),
+  valid && (section === "automations" || section === "campaigns" || section === "overview") ? queueControls(eventId).catch(() => null) : Promise.resolve(null),
+  valid && section === "reports" ? queueReport(eventId).catch(() => null) : Promise.resolve([]),
+  valid && section === "email" && config.test ? verifiedStaffEmail(Astro.cookies, member).catch(() => null) : Promise.resolve(null),
+]);
+
+const templateId = Astro.url.searchParams.get("template") ?? "";
+const version = Astro.url.searchParams.get("version") ?? "";
+const prefill = templateList?.find((item) => item.id === templateId)?.hq_marketing_template_versions
+  .find((item) => String(item.version) === version);
+function href(page: Page, scope = slug) {
+  return `/staff/marketing${page === "overview" ? "" : `/${page}`}?${new URLSearchParams({ event: scope })}`;
+}
+
+const notices: Record<string, string> = {
+  saved: "Draft saved.",
+  template_saved: "Template version saved.",
+  scheduled: "Campaign scheduled.",
+  cancelled: "Campaign cancelled. A message already handed to the provider may still be delivered.",
+  paused: "Queue paused. A message already handed to the provider may still be delivered.",
+  resumed: "Queue resumed.",
+  verification_requested: "If the verification link can be sent, it will arrive in your current staff inbox. Open it to start a verified session, then return to Email operations.",
+  mailbox_verified: "This staff session already verified your current mailbox.",
+  test_sent: "Resend accepted the staff test for your verified inbox.",
+  test_failed: "The test could not be confirmed. Check your inbox before retrying.",
+  invalid: "Check the form fields and try again.",
+  stale: "This item changed or is no longer available. Review its current state before retrying.",
+  unavailable: "The change could not be saved right now.",
+  disabled: "Email delivery is disabled or not configured for this environment.",
+  segment: "Choose an available CRM segment before scheduling.",
+  schedule_time: "Choose a future UTC date and time within the next year.",
+  choose_event: "Select a specific event for that action.",
+  verify_mailbox: "Verify your current staff mailbox in Email operations before sending a test.",
+  rate: "Wait one minute before repeating that email action.",
+};
+const noticeKey = Astro.url.searchParams.get("notice") ?? "";
+const notice = Object.hasOwn(notices, noticeKey) ? notices[noticeKey] : "";
+const stats = [
+  ["accepted", "Accepted"], ["delivered", "Delivered"], ["bounced", "Bounced"], ["complained", "Complaints"],
+  ["failed", "Failed"], ["unknown", "Unconfirmed"], ["skipped", "Skipped"], ["unsubscribed", "Unsubscribed"],
+  ["opened", "Opened"], ["clicked", "Clicked"],
+] as const;
+const activityLabels: Record<string, string> = {
+  campaign_save: "Draft saved", campaign_schedule: "Campaign scheduled", campaign_cancel: "Campaign cancelled",
+  queue_paused: "Queue paused", queue_resumed: "Queue resumed", test_requested: "Staff test requested",
+};
+const time = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+---
+
+<Base hq title={`${title} | Timeless Consortium`} description={description} path={path} robots="noindex, nofollow">
+  <HqShell member={member} path={path}>
+    <div class="marketing">
+      <header>
+        <h1 class="hq-title">{title}</h1>
+        <p>{description}</p>
+        <p><strong>{lane() === "production" ? "Production" : "Sandbox"}</strong> · {event?.name ?? (valid ? "All events" : "Unknown event")}</p>
+      </header>
+      {notice && <p class="marketing-notice" role="status">{notice}</p>}
+      {!valid ? <p role="alert">This event is not available. <a href={href(section, "all")}>View all events</a>.</p> : (
+        <>
+          {section === "overview" && (
+            <>
+              <p>{config.campaigns ? (control?.paused === true ? "Email delivery is configured; the queue is paused." : control ? "Email delivery is enabled." : "Queue status is unavailable.") : "Promotional email delivery is disabled in this environment."} SMS is disabled.</p>
+              <nav class="marketing-links" aria-label="Marketing workflows">
+                {(Object.keys(pages) as Page[]).filter((page) => page !== "overview").map((page) => <a href={href(page)}>{pages[page][0]}</a>)}
+              </nav>
+              <h2>Recent campaigns</h2>
+              {items === null ? <p role="alert">Campaign storage is unavailable.</p> : items.length ? (
+                <ul>{items.slice(0, 6).map((item) => <li><a href={`${href("campaigns", item.event_slug)}#campaign-${item.id}`}>{item.name}</a> · {item.status}</li>)}</ul>
+              ) : <p>No campaigns have been saved in this scope.</p>}
+            </>
+          )}
+
+          {section === "campaigns" && (
+            <>
+              {!config.campaigns && <p class="marketing-notice">Scheduling and promotional delivery are disabled. You can still save drafts and templates.</p>}
+              {config.campaigns && control?.paused && <p class="marketing-notice">The queue is paused. Scheduled campaigns will not run until it resumes.</p>}
+              {segments === null && <p role="alert">CRM segments are unavailable. Scheduling is unavailable, but drafts can still be saved.</p>}
+              {items === null ? <p role="alert">Campaign storage is unavailable.</p> : (
+                <>
+                  {!event ? (
+                    <div class="marketing-card">
+                      <h2>Start a campaign for an event</h2>
+                      <ul>{events.map((choice) => {
+                        const link = new URL(href("campaigns", choice.slug), Astro.url.origin);
+                        if (prefill) { link.searchParams.set("template", templateId); link.searchParams.set("version", version); }
+                        return <li><a href={`${link.pathname}${link.search}#new-campaign`}>{choice.name}</a></li>;
+                      })}</ul>
+                    </div>
+                  ) : (
+                    <div class="marketing-card" id="new-campaign">
+                      <h2>New draft</h2>
+                      {prefill && <p>Template copy is prefilled. Saving the draft makes an independent copy.</p>}
+                      <form method="post" action={action} class="form marketing-form">
+                        <input type="hidden" name="section" value={section} />
+                        <input type="hidden" name="event" value={slug} />
+                        <label>Campaign name<input type="text" name="name" maxlength="100" required /></label>
+                        <label>Email subject<input type="text" name="subject" maxlength="150" value={prefill?.subject} required /></label>
+                        <label>Email message<textarea name="body" maxlength="12000" rows="6" required>{prefill?.body ?? ""}</textarea></label>
+                        <label>Audience segment
+                          <select name="segment"><option value="">Choose later</option>{segments?.map((segment) => <option value={segment.id}>{segment.name}</option>)}</select>
+                        </label>
+                        <button class="button" type="submit" name="intent" value="save">Create draft</button>
+                      </form>
+                    </div>
+                  )}
+                  <h2>Saved campaigns</h2>
+                  {items.length > 0 ? items.map((item) => (
+                    <MarketingCampaign campaign={item} mode="campaigns" segments={segments} canManage={owner} canSchedule={config.campaigns} canTest={false} />
+                  )) : <p>No campaigns have been saved in this scope.</p>}
+                  {items.length === 50 && <p>Showing the 50 most recently updated campaigns. Choose an event to narrow the list.</p>}
+                </>
+              )}
+            </>
+          )}
+
+          {section === "email" && (
+            <>
+              {!config.test ? <p class="marketing-notice">Staff test email is disabled in this environment.</p> : verifiedMailbox ? (
+                <p class="marketing-notice">Your current staff session has verified its inbox. Tests never use the campaign segment or a typed recipient.</p>
+              ) : (
+                <form method="post" action={action} class="form marketing-form">
+                  <input type="hidden" name="section" value={section} />
+                  <input type="hidden" name="event" value={slug} />
+                  <p>Verify your mailbox with a sign-in link before sending a test. Password sign-in alone does not verify a mailbox.</p>
+                  <button class="button" type="submit" name="intent" value="verify">Request mailbox verification</button>
+                </form>
+              )}
+              {items === null ? <p role="alert">Campaign storage is unavailable.</p> : items.length > 0 ? items.map((item) => (
+                <MarketingCampaign campaign={item} mode="email" segments={segments} canManage={false} canSchedule={false} canTest={config.test && Boolean(verifiedMailbox)} />
+              )) : <p>No saved messages in this scope. <a href={href("campaigns")}>Create a campaign draft</a>.</p>}
+            </>
+          )}
+
+          {section === "sms" && <p>Purchases, check-ins and waitlist signups do not grant SMS permission. There are no SMS sending or testing actions.</p>}
+
+          {section === "templates" && (
+            <>
+              <p>Templates are shared across events in this environment.</p>
+              {templateList === null ? <p role="alert">Template storage is unavailable.</p> : (
+                <>
+                  <div class="marketing-card">
+                    <h2>Create a template</h2>
+                    <form method="post" action={action} class="form marketing-form">
+                      <input type="hidden" name="section" value={section} /><input type="hidden" name="event" value={slug} />
+                      <label>Template name<input type="text" name="name" maxlength="100" required /></label>
+                      <label>Email subject<input type="text" name="subject" maxlength="150" required /></label>
+                      <label>Email message<textarea name="body" maxlength="12000" rows="5" required></textarea></label>
+                      <button class="button" type="submit" name="intent" value="template">Save template</button>
+                    </form>
+                  </div>
+                  {templateList.map((item) => {
+                    const latest = item.hq_marketing_template_versions[0];
+                    return latest && (
+                      <article class="marketing-card">
+                        <h2>{item.name} · v{latest.version}</h2>
+                        <details>
+                          <summary>Save a new version</summary>
+                          <form method="post" action={action} class="form marketing-form">
+                            <input type="hidden" name="section" value={section} /><input type="hidden" name="event" value={slug} />
+                            <input type="hidden" name="id" value={item.id} /><input type="hidden" name="version" value={latest.version} />
+                            <label>Email subject<input type="text" name="subject" maxlength="150" value={latest.subject} required /></label>
+                            <label>Email message<textarea name="body" maxlength="12000" rows="5" required>{latest.body}</textarea></label>
+                            <button class="button" type="submit" name="intent" value="template">Save new version</button>
+                          </form>
+                        </details>
+                        <ul>
+                          {item.hq_marketing_template_versions.map((copy) => (
+                            <li><a href={`${href("campaigns")}&${new URLSearchParams({ template: item.id, version: String(copy.version) })}#new-campaign`}>Use version {copy.version}</a> · {copy.subject}</li>
+                          ))}
+                        </ul>
+                      </article>
+                    );
+                  })}
+                  {!templateList.length && <p>No templates have been saved yet.</p>}
+                </>
+              )}
+            </>
+          )}
+
+          {section === "automations" && (
+            <>
+              <p>The scheduled campaign queue is the only automation. Triggered journeys are not configured.</p>
+              {control ? (
+                <>
+                  <p class="marketing-notice">Queue is {control.paused ? "paused" : "running"} for all events in this environment. {config.campaigns ? "" : "Email delivery is disabled by deployment configuration."}</p>
+                  {owner && (
+                    <form method="post" action={action} class="form marketing-form">
+                      <input type="hidden" name="section" value={section} /><input type="hidden" name="event" value={slug} />
+                      <button class="button" type="submit" name="intent" value={control.paused ? "resume" : "pause"}>{control.paused ? "Resume queue" : "Pause queue"}</button>
+                    </form>
+                  )}
+                  <h2>Recent {event ? "event activity" : "queue controls"}</h2>
+                  {control.history.length ? <ul>{control.history.map((item) => <li>{time.format(new Date(item.created_at))} UTC · {activityLabels[item.action] ?? "Marketing update"}</li>)}</ul> : <p>No activity in this scope.</p>}
+                </>
+              ) : <p role="alert">Queue controls are unavailable.</p>}
+            </>
+          )}
+
+          {section === "reports" && (
+            <>
+              <p>Accepted means Resend accepted the submission; delivered means the receiving mail server accepted it. The counts can overlap. Open and click counts reflect only provider events received, not all engagement. Revenue and conversion attribution are unavailable here.</p>
+              <p>Skipped includes withdrawn consent, suppression and cancellation before submission. Unconfirmed means a submission may have reached Resend, but no confirmation was recorded.</p>
+              {reports === null ? <p role="alert">Reporting is unavailable.</p> : reports.length > 0 ? (
+                <div class="marketing-report" tabindex="0" role="region" aria-label="Campaign delivery table">
+                  <table>
+                    <caption>Delivery and engagement for the latest {reports.length} scheduled campaigns</caption>
+                    <thead><tr><th scope="col">Campaign</th>{stats.map(([, label]) => <th scope="col">{label}</th>)}</tr></thead>
+                    <tbody>{reports.map((item) => <tr><th scope="row">{item.name}<small>{item.event_slug} · {item.status}</small></th>{stats.map(([key]) => <td>{item[key]}</td>)}</tr>)}</tbody>
+                  </table>
+                </div>
+              ) : <p>No scheduled campaigns in this scope.</p>}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  </HqShell>
+</Base>
+
+<style>
+  .marketing { display: grid; gap: 1rem; }
+  .marketing :global(.marketing-card) { border: 1px solid currentColor; border-radius: .5rem; padding: 1rem; }
+  .marketing :global(.marketing-card h2) { margin-top: 0; }
+  .marketing :global(.marketing-form) { display: grid; gap: .75rem; margin-block: .75rem; }
+  .marketing :global(.marketing-form label) { display: grid; gap: .25rem; }
+  .marketing :global(.marketing-form button) { justify-self: start; }
+  .marketing :global(.marketing-form input:not([type=hidden])), .marketing :global(.marketing-form textarea),
+  .marketing :global(.marketing-form select) { box-sizing: border-box; max-width: 46rem; width: 100%; }
+  .marketing-links { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+  .marketing-notice { border-inline-start: .2rem solid currentColor; padding-inline-start: .75rem; }
+  .marketing-report { overflow-x: auto; }
+  .marketing-report table { border-collapse: collapse; width: 100%; }
+  .marketing-report caption { text-align: left; }
+  .marketing-report td, .marketing-report th { padding: .5rem; text-align: left; border-bottom: 1px solid currentColor; }
+  .marketing-report small { display: block; font-weight: normal; }
+</style>

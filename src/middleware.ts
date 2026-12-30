@@ -31,7 +31,13 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const path = context.url.pathname;
   response.headers.set("Content-Security-Policy", path === "/tickets/checkout" ? checkoutPolicy : contentSecurityPolicy);
   response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("Referrer-Policy", path.startsWith("/tickets/order/") ? "no-referrer" : "strict-origin-when-cross-origin");
+  if (!response.headers.has("Referrer-Policy")) {
+    response.headers.set("Referrer-Policy", path.startsWith("/tickets/order/") || /^\/staff(?:\/|$)/.test(path)
+      ? "no-referrer" : "strict-origin-when-cross-origin");
+  }
+  if (process.env.VERCEL_ENV === "preview" || /^\/staff(?:\/|$)/.test(path)) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
   const camera = path === "/staff/tickets/check-in" ? "camera=(self)" : "camera=()";
   response.headers.set("Permissions-Policy", `${camera}, microphone=(), geolocation=()`);
   return response;

@@ -1,0 +1,219 @@
+<div class="visitor-consent" data-visitor-consent hidden>
+  <button class="visitor-preferences" type="button" data-visitor-preferences aria-expanded="false" aria-controls="visitor-choice">
+    Cookie preferences
+  </button>
+  <aside class="visitor-choice" id="visitor-choice" aria-labelledby="visitor-choice-title" hidden>
+    <h2 id="visitor-choice-title" tabindex="-1">Your cookie choices</h2>
+    <p>Necessary cookies support site features and remember your choice. Optional analytics measures visits, active time, referrals and approximate regions. A random browser cookie lasts up to 90 days to distinguish new and returning visits. We don’t store your IP address for analytics or connect visits to purchases or contact records.</p>
+    <p data-visitor-gpc hidden>Your browser’s Global Privacy Control is on. Optional analytics is off.</p>
+    <div class="visitor-actions">
+      <button type="button" data-visitor-allow>Accept All</button>
+      <button type="button" data-visitor-deny>Reject Nonessential</button>
+      <button type="button" data-visitor-customize aria-controls="visitor-custom" aria-expanded="false">Customize Preferences</button>
+    </div>
+    <div id="visitor-custom" hidden>
+      <p>Necessary cookies are always on. You can change this choice later through Cookie preferences.</p>
+      <label><input type="checkbox" data-visitor-analytics /> Allow optional analytics</label>
+      <button type="button" data-visitor-save>Save Preferences</button>
+    </div>
+  </aside>
+  <p class="visually-hidden" data-visitor-status role="status"></p>
+</div>
+
+<script>
+  import { CONSENT_AGE, CONSENT_COOKIE, SESSION_AGE, SESSION_COOKIE, VISITOR_AGE, VISITOR_COOKIE, campaignTag, publicDocument, safeReferrer } from "../lib/analytics/model.mjs";
+
+  const root = document.querySelector<HTMLElement>("[data-visitor-consent]");
+  const route = publicDocument(location.pathname);
+  if (root && route) {
+    const prefs = root.querySelector<HTMLButtonElement>("[data-visitor-preferences]")!;
+    const panel = root.querySelector<HTMLElement>("#visitor-choice")!;
+    const heading = root.querySelector<HTMLElement>("#visitor-choice-title")!;
+    const deny = root.querySelector<HTMLButtonElement>("[data-visitor-deny]")!;
+    const allow = root.querySelector<HTMLButtonElement>("[data-visitor-allow]")!;
+    const customize = root.querySelector<HTMLButtonElement>("[data-visitor-customize]")!;
+    const custom = root.querySelector<HTMLElement>("#visitor-custom")!;
+    const analytics = root.querySelector<HTMLInputElement>("[data-visitor-analytics]")!;
+    const save = root.querySelector<HTMLButtonElement>("[data-visitor-save]")!;
+    const status = root.querySelector<HTMLElement>("[data-visitor-status]")!;
+    const gpc = (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    const cookie = (key: string) => document.cookie.split("; ").find((item) => item.startsWith(`${key}=`))?.slice(key.length + 1);
+    const write = (key: string, value: string, maxAge: number) => {
+      document.cookie = `${key}=${value}; Path=/; Max-Age=${maxAge}; SameSite=Lax${secure}`;
+    };
+    const optedIn = () => !gpc && cookie(CONSENT_COOKIE) === "allow";
+    const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("tc_visitor_settings_v1") : null;
+    let activePage: { id: string; seconds: number; sent: number; session: string } | null = null;
+    let pending = false;
+    let unavailable = false;
+    let revision = 0;
+    let lastInput = performance.now();
+    let engaged = document.visibilityState === "visible" && document.hasFocus();
+    let lastSample = performance.now();
+
+    function open(value: boolean, moveFocus = false) {
+      panel.hidden = !value;
+      prefs.setAttribute("aria-expanded", String(value));
+      if (moveFocus) (value ? heading : prefs).focus();
+    }
+
+    function send(body: Record<string, unknown>) {
+      return fetch("/api/visitor-intelligence", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+        keepalive: true,
+      });
+    }
+
+    async function start() {
+      if (!optedIn() || pending || unavailable || !engaged || typeof crypto.randomUUID !== "function") return;
+      if (activePage && cookie(SESSION_COOKIE) !== activePage.session) activePage = null;
+      if (activePage) return;
+      if (!cookie(VISITOR_COOKIE)) write(VISITOR_COOKIE, crypto.randomUUID(), VISITOR_AGE);
+      pending = true;
+      const current = revision;
+      const id = crypto.randomUUID();
+      const query = new URLSearchParams(location.search);
+      let referrer = "";
+      try { referrer = safeReferrer(new URL(document.referrer).hostname, location.hostname); } catch { /* No referrer. */ }
+      try {
+        const response = await send({
+          kind: "view", id, path: route!.path, referrer,
+          source: campaignTag(query.get("utm_source")), medium: campaignTag(query.get("utm_medium")),
+          campaign: campaignTag(query.get("utm_campaign")),
+        });
+        if (revision !== current || !optedIn()) return;
+        if (!response.ok) { unavailable = true; return; }
+        const { session } = await response.json() as { session: string };
+        if (revision !== current || !optedIn()) return;
+        write(SESSION_COOKIE, session, SESSION_AGE);
+        activePage = { id, seconds: 0, sent: 0, session };
+        lastSample = performance.now();
+      } catch {
+        if (revision === current) unavailable = true;
+      } finally {
+        pending = false;
+      }
+    }
+
+    function sample() {
+      const now = performance.now();
+      if (engaged && activePage && optedIn()) {
+        const elapsed = Math.min(now - lastSample, Math.max(0, lastInput + 30_000 - lastSample), 5_000);
+        activePage.seconds = Math.min(1800, activePage.seconds + elapsed / 1000);
+      }
+      lastSample = now;
+    }
+
+    async function flush() {
+      const page = activePage;
+      const seconds = page ? Math.floor(page.seconds) : 0;
+      if (!page || seconds <= page.sent || !optedIn()) return;
+      const previous = page.sent;
+      page.sent = seconds;
+      const current = revision;
+      try {
+        const response = await send({ kind: "active", id: page.id, seconds });
+        if (revision !== current || !optedIn() || activePage !== page) return;
+        if (response.status === 409) {
+          if (cookie(SESSION_COOKIE) === page.session) write(SESSION_COOKIE, "", 0);
+          activePage = null;
+        } else if (response.ok && cookie(SESSION_COOKIE) === page.session) {
+          write(SESSION_COOKIE, page.session, SESSION_AGE);
+        } else if (!response.ok && page.sent === seconds) page.sent = previous;
+      } catch {
+        if (activePage === page && page.sent === seconds) page.sent = previous;
+      }
+    }
+
+    function updateFocus() {
+      sample();
+      const before = engaged;
+      engaged = document.visibilityState === "visible" && document.hasFocus();
+      if (engaged && !before) lastInput = performance.now();
+      if (!engaged) void flush();
+      if (engaged) void start();
+    }
+
+    function choose(choice: "allow" | "deny") {
+      if (choice === "allow" && gpc) return;
+      revision++;
+      write(CONSENT_COOKIE, choice, CONSENT_AGE);
+      if (choice === "deny") {
+        write(SESSION_COOKIE, "", 0);
+        write(VISITOR_COOKIE, "", 0);
+        activePage = null;
+      } else {
+        lastInput = performance.now();
+        unavailable = false;
+        void start();
+      }
+      channel?.postMessage(choice);
+      open(false, true);
+      status.textContent = optedIn()
+        ? "Analytics preference saved."
+        : choice === "deny" ? "Optional analytics is off." : "Your browser did not save the preference. Optional analytics is off.";
+    }
+
+    prefs.addEventListener("click", () => open(panel.hidden, true));
+    allow.addEventListener("click", () => choose("allow"));
+    deny.addEventListener("click", () => choose("deny"));
+    customize.addEventListener("click", () => {
+      custom.hidden = !custom.hidden;
+      customize.setAttribute("aria-expanded", String(!custom.hidden));
+      if (!custom.hidden) {
+        analytics.checked = optedIn();
+        (gpc ? save : analytics).focus();
+      }
+    });
+    save.addEventListener("click", () => choose(!gpc && analytics.checked ? "allow" : "deny"));
+    panel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") open(false, true);
+    });
+    channel?.addEventListener("message", () => {
+      if (!optedIn()) { revision++; activePage = null; }
+    });
+    for (const event of ["pointerdown", "keydown", "scroll"]) {
+      window.addEventListener(event, () => {
+        sample();
+        lastInput = performance.now();
+        void start();
+      }, { passive: true });
+    }
+    document.addEventListener("visibilitychange", updateFocus);
+    window.addEventListener("focus", updateFocus);
+    window.addEventListener("blur", updateFocus);
+    window.addEventListener("pagehide", () => { sample(); engaged = false; void flush(); });
+    window.addEventListener("pageshow", updateFocus);
+    window.setInterval(sample, 1000);
+    window.setInterval(() => { void flush(); }, 15_000);
+
+    if (gpc) {
+      if (cookie(SESSION_COOKIE)) write(SESSION_COOKIE, "", 0);
+      if (cookie(VISITOR_COOKIE)) write(VISITOR_COOKIE, "", 0);
+      root.querySelector<HTMLElement>("[data-visitor-gpc]")!.hidden = false;
+      allow.disabled = true;
+      analytics.disabled = true;
+    }
+    root.hidden = false;
+    open(!cookie(CONSENT_COOKIE));
+    void start();
+  }
+</script>
+
+<style>
+  .visitor-consent { padding: .5rem 1rem 1rem; text-align: center; }
+  .visitor-preferences { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; }
+  .visitor-choice { position: fixed; inset: auto 1rem 1rem auto; z-index: 20; width: min(27rem, calc(100vw - 2rem)); max-height: 80vh; overflow: auto; padding: 1.25rem; background: #211e1d; color: #fff3e1; border: 1px solid #bca88c; box-shadow: 0 .4rem 1.8rem #0007; text-align: left; }
+  .visitor-choice h2 { font-size: 1.4rem; margin: 0 0 .5rem; }
+  .visitor-choice p { margin: 0 0 .85rem; }
+  .visitor-actions { display: flex; gap: .6rem; flex-wrap: wrap; }
+  .visitor-actions button { padding: .45rem .7rem; color: inherit; border: 1px solid #bca88c; background: transparent; cursor: pointer; }
+  .visitor-actions button:disabled { opacity: .55; cursor: default; }
+  #visitor-custom:not([hidden]) { display: grid; gap: .6rem; padding-top: 1rem; }
+  #visitor-custom button { justify-self: start; padding: .4rem .8rem; cursor: pointer; }
+</style>

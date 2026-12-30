@@ -1,0 +1,96 @@
+---
+import type { StaffViewer } from "../lib/backend/staff";
+import { listTicketOrders } from "../lib/backend/orders";
+import AnalyticsSummary from "./AnalyticsSummary.astro";
+import { loadAnalyticsReport, resolveAnalyticsContext } from "../lib/analytics/service";
+import { auditEntries } from "../lib/hq/governance";
+import { reverieSlug, scopedHref } from "../lib/hq/navigation.mjs";
+import { databaseConfigured, lane, rpc, type Report } from "../lib/ticketing/db";
+import { listQueue, listSubscribers } from "../lib/vendor/server";
+
+const { member } = Astro.props as { member: StaffViewer };
+const context = await resolveAnalyticsContext(Astro.url);
+const events = "error" in context ? [] : context.events;
+const scope = "error" in context ? null : context.event;
+const from = "error" in context ? "" : context.from;
+const to = "error" in context ? "" : context.to;
+const usable = scope !== null;
+const covered = usable && (scope === "all" || scope === reverieSlug);
+const [report, launch, legacy, queue, audit, analytics] = await Promise.all([
+  covered && databaseConfigured() ? rpc<Report>("report", { p_env: lane() }).catch(() => null) : null,
+  covered ? listSubscribers().catch(() => null) : null,
+  covered ? listTicketOrders().catch(() => null) : null,
+  covered ? listQueue().catch(() => null) : null,
+  usable && member.role === "owner" ? auditEntries(scope, 8).catch(() => null) : null,
+  "error" in context ? null : loadAnalyticsReport(context),
+]);
+const localDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" });
+const inPeriod = (stamp: string) => {
+  const parsed = new Date(stamp);
+  if (!Number.isFinite(parsed.valueOf())) return false;
+  const day = localDay.format(parsed);
+  return (!from || day >= from) && (!to || day <= to);
+};
+const online = report?.orders.filter((order) => order.kind === "paid" && order.paid_at);
+const paid = online?.filter((order) => inPeriod(order.paid_at!));
+const uniqueOnlinePayment = new Set(online?.map((order) => order.square_payment_id).filter(Boolean));
+const otherPaid = legacy?.filter((order) => order.paymentStatus === "paid" && inPeriod(order.createdAt) &&
+  (order.source === "manual" || (online && order.squarePaymentId && !uniqueOnlinePayment.has(order.squarePaymentId))));
+const sum = <T>(items: T[], value: (item: T) => number) => items.reduce((total, item) => total + value(item), 0);
+const gross = paid && otherPaid ? sum(paid, (order) => order.total_cents) + sum(otherPaid, (order) => order.amountCents) : null;
+const refunded = paid ? sum(paid, (order) => order.refunded_cents) : null;
+const tax = paid ? sum(paid, (order) => order.tax_cents) : null;
+const fees = paid ? sum(paid, (order) => order.processing_fee_cents) : null;
+const partialNet = gross !== null && refunded !== null && tax !== null && fees !== null ? gross - refunded - tax - fees : null;
+const missingFees = Boolean(paid?.some((order) => order.square_payment_id && order.processing_fee_cents === 0));
+const count = (value: number | null | undefined) => value == null ? "Unavailable" : value.toLocaleString("en-US");
+const money = (value: number | null) => value == null ? "Unavailable" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value / 100);
+const sales = paid && otherPaid ? sum(paid, (order) => order.quantity - order.refunded_quantity) + sum(otherPaid, (order) => order.quantity) : null;
+const inventory = report ? Math.max(0, report.settings.paid_ga_inventory + report.settings.paid_vip_inventory - report.occupancy.paid - report.occupancy.legacy) : null;
+const categories = (category: string) => paid ? sum(paid.filter((order) => order.category === category), (order) => order.quantity - order.refunded_quantity) : null;
+const needsReview = report?.orders.filter((order) => order.needs_review || order.refund_pending).length;
+const metrics = [
+  ["Gross recorded revenue", money(gross), "Confirmed online orders and distinct recorded paid orders."],
+  ["Recorded net revenue", money(partialNet), missingFees || otherPaid?.length ? "Estimate: some fees, tax adjustments, or refunds are not recorded." : "Gross less recorded refunds, included tax and processing fees; not bank settlement."],
+  ["Paid tickets", count(sales), "Confirmed purchases less refunded online tickets."],
+  ["Paid inventory remaining", count(inventory), "Current unissued allocation, before active holds and release restrictions."],
+  ["General Admission sold", count(categories("ga")), "Confirmed online GA, less refunded tickets."],
+  ["VIP sold", count(categories("vip")), "Confirmed online VIP, less refunded tickets."],
+  ["Launch waitlist growth", count(launch?.filter((item) => inPeriod(item.createdAt)).length), "Launch notification requests in this period."],
+  ["Admission waitlist growth", count(report?.waitlist.filter((item) => inPeriod(item.created_at)).length), "Requests for sold-out admission, counted separately."],
+];
+const href = (path: string) => scopedHref(path, { event: scope, from, to });
+---
+<div class="hq-workspace">
+  <header>
+    <p class="eyebrow">Business Intelligence</p>
+    <h1 class="hq-title">Executive Overview</h1>
+    <p class="hq-platform-subtitle">{scope === "all" ? "Organization-wide" : events.find((item) => item.slug === scope)?.name ?? "Unknown event"} · America/Chicago</p>
+  </header>
+  {"error" in context && <p class="form-error" role="alert">{context.error}</p>}
+  {usable && !covered && <p class="hq-scope-note">Ticket sales, waitlist, and vendor operations are not connected for this event. Reverie &amp; Ember figures are excluded.</p>}
+  {covered && <>
+    <div class="hq-module-grid" aria-label="Ticket and waitlist performance">
+      {metrics.map(([label, amount, description]) => <article class="hq-module">
+        <p>{label}</p><h2>{amount}</h2><p>{description}</p>
+      </article>)}
+    </div>
+    <div class="hq-module-grid">
+      <section class="hq-module"><h2>Revenue reconciliation</h2>
+        <dl><dt>Recorded included tax</dt><dd>{money(tax)}</dd><dt>Recorded refunds</dt><dd>{money(refunded)}</dd><dt>Recorded processing fees</dt><dd>{money(fees)}</dd></dl>
+        <p>Refunds are attributed to the order cohort; this is not cash-flow accounting.</p><a href={href("/staff/tickets/orders")}>Orders and Payments</a>
+      </section>
+      <section class="hq-module"><h2>Operational alerts</h2>
+        {report ? <p>{count(needsReview)} payment or refund exceptions · <a href={href("/staff/tickets/refunds")}>Review exceptions</a></p> : <p>Ticketing status could not be read.</p>}
+        {queue && <p><a href="/staff/vendors">{queue.vendors.filter((item) => ["submitted", "under_review"].includes(item.status)).length} vendor applications to review</a> · <a href="/staff/partners">{queue.sponsors.filter((item) => ["new", "in_conversation"].includes(item.status)).length} partner follow-ups</a></p>}
+      </section>
+    </div>
+  </>}
+  {analytics && <div class="hq-module"><AnalyticsSummary report={analytics} /></div>}
+  <section class="hq-module">
+    <h2>Recent administrative activity</h2>
+    {member.role !== "owner" ? <p>The audit feed is available to the owner.</p> : audit === null ? <p>Audit history is unavailable for this scope.</p> : audit.length ?
+      <ul class="hq-activity">{audit.map((entry) => <li><span>{entry.action}</span><time datetime={entry.created_at}>{localDay.format(new Date(entry.created_at))}</time></li>)}</ul> : <p>No administrative activity recorded.</p>}
+    {member.role === "owner" && <a href={href("/staff/audit")}>Open Audit Log</a>}
+  </section>
+</div>

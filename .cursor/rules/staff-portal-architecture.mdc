@@ -1,0 +1,17 @@
+---
+description: Canonical navigation, shared data, and access rules for any Timeless Consortium staff portal work
+alwaysApply: true
+---
+
+# Timeless Consortium staff portal
+
+When working on the staff portal, follow `docs/staff-portal-architecture.md` and maintain `docs/hq-reconciliation.md`. A route or database table is not a completed workflow; record the authorized data behavior and verification evidence.
+
+- Keep exactly five primary `HqShell` sidebar groups in order: Business Intelligence, Ticketing & Audience Management, Marketing & Communications, SEO & Search Intelligence, and Settings, Security & Privacy. Use collapsible subsections and keep account/sign-out as utilities.
+- Use the canonical route map. For example, `/staff/analytics/geography` is under Business Intelligence, `/staff/audience/segments` under Ticketing & Audience Management, and `/staff/privacy/consent` under Settings, Security & Privacy. Do not add a separate dashboard for each legacy department.
+- Reuse one global event selector and common date filters on applicable pages. Validate scope server-side. A future event must never fall back to Reverie & Ember inventory, attendees, or reporting.
+- Share the authoritative event, customer, ticket, consent, segment, and reporting services. Link purchases, attendees, waitlists, and permissions to canonical customer identities. Marketing reads segments and consent from Audience; do not introduce a parallel contact list or infer marketing consent from checkout.
+- Reuse staff authentication and enforce role and event access on pages, server mutations, reports, and exports. Keep sandbox and production data, credentials, sends, and reporting separate. Preserve ticketing controls and private-route indexing protections.
+- Vercel Preview is protected and uses `HQ_PREVIEW_SUPABASE_*` for a dedicated sandbox. Never reuse live staff sessions, production contacts, or production integrations for review. Keep deployment promotion, actual charges, bulk sends, and capacity approval separate from development.
+- Respect explicit site analytics consent and keep it separate from contact marketing permissions. Do not retain raw IP addresses or imply unattributed visits are campaign conversions.
+- Preserve existing workflows with in-place handling or authorized compatibility aliases where specified. Do not remove a route until its replacement covers the same scope, permissions, and behavior. Update the architecture and affected runbooks when those contracts change.

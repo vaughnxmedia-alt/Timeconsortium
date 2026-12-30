@@ -64,8 +64,8 @@ const blockers = gate.checks.filter((check) => check.required && !check.ok).leng
     ) : (
       <>
         <div class="tk-actions">
-          <a class="button button-small tk-primary" href="/staff/tickets/check-in">Guest check-in</a>
-          <a class="button button-small" href="/staff/tickets/guests.csv" download>Export guest list</a>
+          <a class="button button-small tk-primary" href="/staff/tickets/check-in?event=reverie-and-ember">Guest check-in</a>
+          <a class="button button-small" href="/staff/tickets/guests.csv?event=reverie-and-ember" download>Export guest list</a>
           <form method="post" action="/api/staff-ticketing">
             <input type="hidden" name="intent" value="sync" />
             <button class="button button-small" type="submit">Sync now</button>
@@ -144,7 +144,7 @@ const blockers = gate.checks.filter((check) => check.required && !check.ok).leng
                       const live = order.passes.filter((p) => p.status !== "void");
                       const open = order.quantity - order.refunded_quantity;
                       return (
-                        <tr data-order>
+                        <tr data-order id={`ticket-order-${order.id}`}>
                           <td><strong>{order.reference}</strong><br />{when(order.paid_at ?? order.created_at)}</td>
                           <td>{guestName(order)}<br />{order.email}{order.phone && <><br />{order.phone}</>}{order.organization && <><br />{order.organization}</>}{order.notes && <><br /><small>{order.notes}</small></>}</td>
                           <td>{order.quantity} × {categoryLabel(order.category)}<br />{order.kind === "paid" ? releaseLabel(order.release) : kinds[order.kind]}</td>

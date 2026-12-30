@@ -1,0 +1,167 @@
+---
+import AnalyticsSummary from "./AnalyticsSummary.astro";
+import VisitorTrend from "./VisitorTrend.astro";
+import EventBar from "./EventBar.astro";
+import { canonicalEvent } from "../lib/backend/events";
+import { analyticsHref, BUILTIN_EVENT } from "../lib/analytics/model.mjs";
+import { loadAnalyticsReport, operationLabels, type AnalyticsContext, type Dimension } from "../lib/analytics/service";
+
+interface Props {
+  view: "overview" | "visitors" | "pages" | "geography" | "acquisition" | "conversions" | "reports";
+  context: AnalyticsContext | { error: string };
+}
+
+const { view, context } = Astro.props;
+const views = {
+  overview: "Website Traffic",
+  visitors: "Visitors",
+  pages: "Pages",
+  geography: "Geography",
+  acquisition: "Acquisition",
+  conversions: "Conversions",
+  reports: "Reports",
+};
+const base = "/staff/analytics";
+const path = view === "overview" ? base : `${base}/${view}`;
+const ctx = "error" in context ? null : context;
+const builtin = ctx?.event === BUILTIN_EVENT && ctx.occasion?.builtin;
+const showOperations = view === "conversions" || (view === "overview" && (builtin || ctx?.event === "all"));
+const report = ctx && await loadAnalyticsReport(ctx, { operations: showOperations });
+const traffic = report?.visitors.state === "ready" ? report.visitors.data : null;
+const operations = report?.operations.state === "ready" ? report.operations.data : null;
+const num = new Intl.NumberFormat("en-US");
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const geography = new Intl.DisplayNames(["en"], { type: "region", fallback: "code" });
+const dimensions: Partial<Record<typeof view, { key: Dimension; title: string }[]>> = {
+  visitors: [{ key: "day", title: "Anonymous visits by day" }],
+  pages: [{ key: "page", title: "Page performance" }, { key: "landing", title: "Session entry pages" }],
+  geography: [{ key: "country", title: "Countries / territories" }, { key: "region", title: "Subdivisions" }],
+  acquisition: [
+    { key: "channel", title: "Channels" }, { key: "referrer", title: "Referring domains" },
+    { key: "source", title: "UTM sources" }, { key: "medium", title: "UTM media" }, { key: "campaign", title: "Source / medium / campaign tags" },
+  ],
+  reports: [{ key: "day", title: "Selected period by day" }],
+};
+const notes: Partial<Record<typeof view, string>> = {
+  visitors: "A visit is a rotating anonymous browser session, not a person. Active time counts recent activity in a focused, visible tab; passive or background time may be missed.",
+  pages: "A view is one measured public page load or a new session on an open page. Entry attribution belongs to the first measured page of the session, which can be outside the selected event.",
+  geography: "Vercel provides approximate country and subdivision from the request. Each displayed area meets a five-browser threshold in the selected period, using an anonymous session when no browser ID is available. Subdivision detail is hidden for a country when any subdivision bucket there is smaller than five. Private or missing signals, unknown locations, and suppressed cohorts are omitted. Geographic purchase attribution is unavailable.",
+  acquisition: "First measured touch per session. This uses referrer domain and only utm_source, utm_medium and utm_campaign tags. Search means traffic from known search engines; AI assistant referral means a recognized referring host. Neither measures keywords, visibility, mentions or citations. Direct includes stripped or missing referrers.",
+  conversions: "The site and operations counts have different populations and are not an attributed funnel. Reach is consented; signup, reservation and payment totals are recorded independently. We don’t join anonymous visits to ticket or contact records, so conversion rates by traffic source are unavailable.",
+  reports: "Date bounds are inclusive in America/Chicago. The comparison is the same number of calendar days immediately before the selection. Only recorded visits in the rolling 90-day reporting window are shown; there is no historical backfill.",
+};
+const label = (key: Dimension, value: string) => key === "country" ? geography.of(value) ?? value : value;
+const link = (pathname: string) => ctx ? analyticsHref(pathname, ctx) : pathname;
+---
+
+{builtin && view === "overview" && <EventBar event={canonicalEvent()} current="analytics" />}
+<h1 class="hq-title">{views[view]}</h1>
+<nav class="analytics-nav" aria-label="Analytics reports">
+  {Object.entries(views).map(([key, title]) => (
+    <a href={link(key === "overview" ? base : `${base}/${key}`)} aria-current={key === view ? "page" : undefined}>{title}</a>
+  ))}
+</nav>
+{"error" in context && (
+  <p role="alert">{context.error} <a href={path}>Reset report filters</a></p>
+)}
+
+{report && ctx && (
+  <>
+    {report.lane && <p class="preview-note">{report.lane === "preview" ? "Preview" : "Local"} visitor data · Sandbox ticket engine</p>}
+    <AnalyticsSummary report={report} />
+    {["overview", "visitors", "reports"].includes(view) && <VisitorTrend report={report} />}
+    {notes[view] && <p>{notes[view]}</p>}
+    {traffic && (
+      <>
+        {view === "overview" && (
+          <section>
+            <h2>Explore visitor behavior</h2>
+            <p><a href={link(`${base}/pages`)}>Pages and entry points</a> · <a href={link(`${base}/conversions`)}>Ticket reach and recorded outcomes</a> · <a href={link(`${base}/reports`)}>Period comparison and CSV</a></p>
+            {ctx.event === "all" && <p><a href={analyticsHref(base, { ...ctx, event: BUILTIN_EVENT })}>Reverie &amp; Ember operational analytics</a></p>}
+          </section>
+        )}
+        {traffic.current.last_observed && (
+          <p>Most recent measured view in this selection: <time datetime={traffic.current.last_observed}>{new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Chicago" }).format(new Date(traffic.current.last_observed))}</time>.</p>
+        )}
+        {view === "conversions" && (
+          <section>
+            <h2>Public ticket page reach</h2>
+            <p>{num.format(traffic.current.ticket_sessions)} anonymous visits included the ticket page; {num.format(traffic.previous.ticket_sessions)} in the comparison period. Private checkout and order pages are excluded.</p>
+          </section>
+        )}
+        {view === "reports" && <p><a href={link(`${base}/report.csv`)}>Download aggregate CSV for both periods</a></p>}
+        {(dimensions[view] ?? []).map(({ key, title }) => {
+          const current = traffic.current.rows.filter((row) => row.dimension === key);
+          if (key === "day") current.sort((a, b) => a.label.localeCompare(b.label));
+          const comparable = new Map(traffic.previous.rows.filter((row) => row.dimension === key).map((row) => [row.label, row.sessions]));
+          return (
+            <section>
+              <h2>{title}</h2>
+              {current.length === 0 ? (
+                <p>{view === "geography" ? "No publishable locations for this period. Geography may be missing or below the privacy threshold." : "No recorded rows for this period."}</p>
+              ) : (
+                <div class="analytics-table">
+                  <table>
+                    <caption class="visually-hidden">{title}</caption>
+                    <thead><tr><th scope="col">Group</th><th scope="col">Visits</th><th scope="col">Views</th><th scope="col">Active seconds</th>{key !== "day" && <th scope="col">Previous visits</th>}</tr></thead>
+                    <tbody>
+                      {current.map((row) => (
+                        <tr>
+                          <th scope="row">{label(key, row.label)}</th><td>{num.format(row.sessions)}</td><td>{num.format(row.views)}</td><td>{num.format(row.active_seconds)}</td>
+                          {key !== "day" && <td>{comparable.has(row.label) ? num.format(comparable.get(row.label)!) : "—"}</td>}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          );
+        })}
+        {(view === "pages" || view === "acquisition") && <p>Up to 50 rows per group, ranked by measured views. A dash means no comparable row was published.</p>}
+      </>
+    )}
+    {showOperations && (
+      <section>
+        <h2>{ctx.event === "all" || builtin ? "Reverie & Ember recorded operations" : "Recorded event operations"}</h2>
+        {(ctx.event === "all" || builtin) && <p><a href="/staff/subscribers">Launch waitlist</a> · <a href="/staff/tickets">Tickets</a> · <a href="/staff/vendors">Vendor desk</a> · <a href="/staff/partners">Partner desk</a></p>}
+        {operations ? (
+          <>
+            <p>Test-environment records only. Online purchases use the payment confirmation date; legacy sources use their recorded date. Legacy and engine sales are shown separately because cross-ledger deduplication is not available. Recorded processing fees are not a settlement statement.</p>
+            <div class="analytics-table">
+              <table>
+                <caption class="visually-hidden">Recorded event operations, selected and comparison period</caption>
+                <thead><tr><th scope="col">Metric</th><th scope="col">Selected period</th><th scope="col">Previous period</th></tr></thead>
+                <tbody>
+                  {(Object.keys(operationLabels) as (keyof typeof operationLabels)[]).map((key) => {
+                    const format = (value: number) => key.endsWith("_cents") ? usd.format(value / 100) : num.format(value);
+                    return <tr><th scope="row">{operationLabels[key]}</th><td>{format(operations.current[key])}</td><td>{format(operations.previous[key])}</td></tr>;
+                  })}
+                </tbody>
+              </table>
+            </div>
+            {operations.current.launch_by_month.length > 0 && (
+              <>
+                <h3>Launch signups by month</h3>
+                <ul>
+                  {operations.current.launch_by_month.map(({ month, signups }) => (
+                    <li><time datetime={month}>{month}</time>: {num.format(signups)}</li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </>
+        ) : report.operations.state !== "ready" && <p>{report.operations.message}</p>}
+      </section>
+    )}
+  </>
+)}
+
+<style>
+  .analytics-nav { display: flex; flex-wrap: wrap; gap: .75rem 1rem; margin-block: 1rem; }
+  .analytics-nav a[aria-current="page"] { font-weight: 700; text-decoration: underline; }
+  .analytics-table { overflow-x: auto; margin-block: .75rem 1.5rem; }
+  .analytics-table table { width: 100%; border-collapse: collapse; }
+  .analytics-table th,.analytics-table td { text-align: left; padding: .45rem .65rem; border-block-end: 1px solid currentColor; }
+  .analytics-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+</style>

@@ -1,0 +1,88 @@
+---
+import type { Campaign } from "../lib/marketing/service";
+import type { AudienceSegment } from "../lib/hq/audience";
+
+interface Props {
+  campaign: Campaign;
+  mode: "campaigns" | "email";
+  segments: AudienceSegment[] | null;
+  canManage: boolean;
+  canSchedule: boolean;
+  canTest: boolean;
+}
+
+const { campaign: item, mode, segments, canManage, canSchedule, canTest } = Astro.props;
+const selected = segments?.find((segment) => segment.id === item.segment_id);
+const when = item.scheduled_at && new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(item.scheduled_at));
+const action = "/api/marketing/staff";
+---
+
+<article class="marketing-card" id={`campaign-${item.id}`}>
+  <h2>{item.name}</h2>
+  <p>{item.event_slug} · {item.status}{when && <> · {when} UTC</>}</p>
+  <p>Audience: {selected?.name ?? (item.segment_id ? "Selected segment unavailable" : "No segment selected")}</p>
+  {item.block_reason && <p role="status">{item.block_reason === "audience_too_large" ? "The eligible audience exceeds 2,000 addresses. Choose a smaller segment in a new draft." : "The event or segment could not be resolved. No further delivery is queued."}</p>}
+
+  {mode === "campaigns" && item.status === "draft" ? (
+    <details>
+      <summary>Edit saved draft</summary>
+      <form method="post" action={action} class="form marketing-form">
+        <input type="hidden" name="section" value={mode} />
+        <input type="hidden" name="event" value={item.event_slug} />
+        <input type="hidden" name="id" value={item.id} />
+        <input type="hidden" name="revision" value={item.revision} />
+        <label>Campaign name<input type="text" name="name" value={item.name} maxlength="100" required /></label>
+        <label>Email subject<input type="text" name="subject" value={item.subject} maxlength="150" required /></label>
+        <label>Email message<textarea name="body" maxlength="12000" rows="6" required>{item.body}</textarea></label>
+        <label>Audience segment
+          <select name="segment" required={false}>
+            <option value="">Not selected</option>
+            {item.segment_id && !selected && <option selected value={item.segment_id}>Previously selected (unavailable)</option>}
+            {segments?.map((segment) => <option value={segment.id} selected={selected?.id === segment.id}>{segment.name}</option>)}
+          </select>
+        </label>
+        <button class="button" type="submit" name="intent" value="save">Save draft</button>
+      </form>
+    </details>
+  ) : (
+    <details>
+      <summary>View saved copy</summary>
+      <p><strong>{item.subject}</strong></p>
+      <p class="marketing-copy">{item.body}</p>
+    </details>
+  )}
+
+  {mode === "campaigns" && canManage && canSchedule && selected && item.status === "draft" && (
+    <form method="post" action={action} class="form marketing-form">
+      <input type="hidden" name="section" value={mode} />
+      <input type="hidden" name="event" value={item.event_slug} />
+      <input type="hidden" name="id" value={item.id} />
+      <input type="hidden" name="revision" value={item.revision} />
+      <label>Send time (UTC)<input type="datetime-local" name="scheduled_at" required /></label>
+      <button class="button" type="submit" name="intent" value="schedule">Schedule saved draft</button>
+    </form>
+  )}
+  {mode === "campaigns" && canManage && ["scheduled", "sending"].includes(item.status) && (
+    <form method="post" action={action} class="form marketing-form">
+      <input type="hidden" name="section" value={mode} />
+      <input type="hidden" name="event" value={item.event_slug} />
+      <input type="hidden" name="id" value={item.id} />
+      <input type="hidden" name="revision" value={item.revision} />
+      <button class="button" type="submit" name="intent" value="cancel">Cancel remaining delivery</button>
+    </form>
+  )}
+  {mode === "email" && canTest && (
+    <form method="post" action={action} class="form marketing-form">
+      <input type="hidden" name="section" value={mode} />
+      <input type="hidden" name="event" value={item.event_slug} />
+      <input type="hidden" name="id" value={item.id} />
+      <input type="hidden" name="revision" value={item.revision} />
+      <button class="button" type="submit" name="intent" value="test">Send test to my verified inbox</button>
+    </form>
+  )}
+</article>
+
+<style>
+  .marketing-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
+  details > summary { cursor: pointer; }
+</style>

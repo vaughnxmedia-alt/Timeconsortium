@@ -1,0 +1,175 @@
+---
+export const prerender = false;
+
+import Base from "../../../layouts/Base.astro";
+import HqShell from "../../../components/HqShell.astro";
+import { isStaff } from "../../../lib/backend/staff";
+import { reverieSlug } from "../../../lib/hq/navigation.mjs";
+import { eventUrl, hasReverieData, hqEvent, loadLegacyOrders, loadTicketReport, privateHeaders, reconcileLegacy, ticketTimestamp } from "../../../lib/hq/ticket-operations";
+import { catalogTotals, categoryLabel, money, releaseLabel } from "../../../lib/ticketing/catalog.mjs";
+import { guestName, lane } from "../../../lib/ticketing/db";
+import "../../../styles/tickets.css";
+
+const pages = { inventory: "Pricing and Inventory", orders: "Orders and Payments", attendees: "Guest Directory", refunds: "Refunds" } as const;
+const view = Astro.params.view as keyof typeof pages;
+if (!Object.hasOwn(pages, view)) return new Response("Not found", { status: 404 });
+const title = pages[view];
+const path = `/staff/tickets/${view}`;
+privateHeaders(Astro.response.headers);
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect(`/staff?${new URLSearchParams({ next: `${path}${Astro.url.search}` })}`);
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+const event = await hqEvent(Astro.url);
+if (!event) Astro.response.status = 404;
+const supported = hasReverieData(event);
+const [report, legacy] = await Promise.all([
+  loadTicketReport(event),
+  view === "orders" || view === "refunds" ? loadLegacyOrders(event).catch(() => null) : Promise.resolve([]),
+]);
+const orders = report?.orders ?? [];
+const legacyRows = reconcileLegacy(legacy ?? [], orders);
+const refunds = orders.flatMap((order) => order.refunds.map((refund) => ({ order, refund })))
+  .sort((a, b) => b.refund.created_at.localeCompare(a.refund.created_at));
+const passes = orders.flatMap((order) => order.passes.map((pass) => ({ order, pass })));
+const pending = orders.filter((order) => order.refund_pending);
+const inventory = catalogTotals();
+const caps = report?.occupancy;
+const room = report?.settings?.venue_capacity;
+const totalHeld = caps ? caps.paid + caps.complimentary + caps.sponsor + caps.legacy + caps.held : null;
+const needle = (Astro.url.searchParams.get("q") ?? "").trim().slice(0, 100);
+const matches = (...fields: (string | null)[]) => fields.some((field) => field?.toLowerCase().includes(needle.toLowerCase()));
+const orderList = orders.filter((order) => matches(order.reference, guestName(order), order.email, order.square_payment_id));
+const passList = passes.filter(({ order }) => matches(order.reference, guestName(order), order.email));
+const legacyList = legacyRows.filter(({ order }) => matches(order.orderReference, order.guestName, order.email, order.squarePaymentId));
+const orderLink = (id: string) => `${eventUrl("/staff/tickets", reverieSlug)}#ticket-order-${id}`;
+---
+
+<Base hq title={`${title} | Timeless Consortium`} description="Private ticketing operations." path={path} robots="noindex, nofollow">
+  <HqShell member={member} path={path}>
+    <h1 class="hq-title">{title}</h1>
+    {!event ? <p role="alert">That event is not in the event registry.</p> : !supported ? (
+      <p class="preview-note">Ticketing is not connected for this event. No Reverie &amp; Ember data is shown.</p>
+    ) : (
+      <div class="tk-desk">
+        {lane() === "sandbox" && <p class="tk-test">Sandbox test data. Live orders and records do not appear here.</p>}
+        {event === "all" && <p>Reverie &amp; Ember is currently the only event with a ticketing ledger.</p>}
+        {!report && <p class="preview-note">The online ticketing ledger is unavailable.</p>}
+        {view === "inventory" && (
+          <section class="hq-panel">
+            <h2>Releases and capacity</h2>
+            <p>{inventory.inventory} paid tickets in the approved catalog · {money(inventory.grossCents)} sold-out gross before refunds and deductions.</p>
+            <p>Advertised prices include applicable tax. Processing fees are not added at checkout.</p>
+            {report && caps && report.settings && (
+              <>
+                <p>Venue capacity: {room ?? "Not entered"} ({report.settings.capacity_confirmed ? "confirmed" : "not confirmed"}).
+                  {room != null && totalHeld != null && ` ${Math.max(0, room - totalHeld)} remaining across current paid, held, and occupied seats.`}
+                </p>
+                <p>{caps.paid} paid · {caps.held} held or processing · {caps.complimentary} complimentary · {caps.sponsor} sponsor · {caps.legacy} legacy.</p>
+                <p>Sales approval: {report.settings.approved_at ? ticketTimestamp(report.settings.approved_at) : "Awaiting approval"}. {report.settings.paused ? "Sales are paused." : ""}</p>
+                <div class="tk-scroll">
+                  <table class="hq-table">
+                    <thead><tr><th>Admission</th><th>Release</th><th>Advertised price</th><th>Inventory</th><th>Sold</th><th>Held</th><th>Available</th><th>Status</th></tr></thead>
+                    <tbody>{report.releases.map((release) => (
+                      <tr><td>{categoryLabel(release.category)}</td><td>{releaseLabel(release.release)}</td><td>{money(release.price_cents)}</td>
+                        <td>{release.inventory}</td><td>{release.sold}</td><td>{release.held}</td><td>{release.available}</td>
+                        <td>{release.closed ? "Closed" : report.offers.some((offer) => offer.category === release.category && offer.release === release.release) ? "Current" : "Upcoming"}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              </>
+            )}
+            <p><a href={eventUrl("/staff/settings/events", reverieSlug)}>Event settings and approval</a></p>
+          </section>
+        )}
+        {(view === "orders" || view === "attendees") && (
+          <form class="form tk-inline" method="get" action={path} role="search">
+            <input type="hidden" name="event" value={event} />
+            <div class="field"><label for="q">Find {view === "orders" ? "an order" : "a pass"}</label><input id="q" name="q" type="search" value={needle} maxlength="100" placeholder="Reference, name, or email" /></div>
+            <button type="submit" class="button">Search</button>
+          </form>
+        )}
+        {view === "orders" && (
+          <>
+            <section class="hq-panel">
+              <h2>Online orders</h2>
+              {report && (orderList.length === 0 ? <p>No matching orders.</p> : (
+                <div class="tk-scroll"><table class="hq-table">
+                  <thead><tr><th>Reference</th><th>Buyer or allocation contact</th><th>Tickets</th><th>Payment</th><th>Gross</th><th>Refunded</th><th>Reconciliation</th></tr></thead>
+                  <tbody>{orderList.map((order) => (
+                    <tr><td><a href={orderLink(order.id)}>{order.reference}</a><br /><small>{ticketTimestamp(order.paid_at ?? order.created_at)}</small></td>
+                      <td>{guestName(order) || "—"}<br />{order.email}</td>
+                      <td>{order.quantity} × {categoryLabel(order.category)}<br /><small>{releaseLabel(order.release) || order.kind}</small></td>
+                      <td>{order.status}{order.refund_pending && " · refund pending"}</td>
+                      <td>{order.paid_at && order.kind === "paid" ? money(order.total_cents) : "—"}</td><td>{money(order.refunded_cents)}</td>
+                      <td>{order.square_payment_id || "—"}{order.needs_review && <><br /><strong>{order.needs_review}</strong></>}{order.failure && <><br />{order.failure}</>}</td></tr>
+                  ))}</tbody>
+                </table></div>
+              ))}
+            </section>
+            {lane() === "production" && (
+              <section class="hq-panel">
+                <h2>Legacy and manual records</h2>
+                {!legacy ? <p>Legacy order records are unavailable.</p> : legacyList.length === 0 ? <p>No matching legacy orders.</p> : (
+                  <div class="tk-scroll"><table class="hq-table">
+                    <thead><tr><th>Reference</th><th>Contact</th><th>Qty</th><th>Recorded amount</th><th>Status</th><th>Source</th></tr></thead>
+                    <tbody>{legacyList.map(({ order, duplicate }) => (
+                      <tr><td>{order.orderReference}</td><td>{order.guestName || "—"}<br />{order.email}</td>
+                        <td>{order.quantity}</td><td>{money(order.amountCents)}</td><td>{order.paymentStatus}</td>
+                        <td>{order.source}{duplicate && " · Also in online ledger (same Square payment)"}</td></tr>
+                    ))}</tbody>
+                  </table></div>
+                )}
+              </section>
+            )}
+            <p><a href={eventUrl("/staff/tickets/refunds", event)}>View refund history</a></p>
+          </>
+        )}
+        {view === "attendees" && (
+          <section class="hq-panel">
+            <h2>Issued passes</h2>
+            <p>The roster shows the order contact. A pass issued with a multi-ticket order does not identify who holds that individual pass.</p>
+            <p><a href={eventUrl("/staff/tickets/check-in", reverieSlug)}>Open Reverie &amp; Ember check-in</a> · <a href={eventUrl("/staff/tickets/guests.csv", reverieSlug)} download>Export guest list</a></p>
+            {report && (passList.length === 0 ? <p>No matching passes.</p> : (
+              <div class="tk-scroll"><table class="hq-table">
+                <thead><tr><th>Order</th><th>Order contact</th><th>Pass</th><th>Admission</th><th>Status</th><th>Checked in</th></tr></thead>
+                <tbody>{passList.map(({ order, pass }) => (
+                  <tr><td><a href={orderLink(order.id)}>{order.reference}</a></td><td>{guestName(order) || "—"}</td>
+                    <td>{pass.position} of {order.quantity}</td><td>{categoryLabel(order.category)}</td>
+                    <td>{pass.status === "checked_in" ? "Checked in" : pass.status === "void" ? "Void" : "Valid"}</td>
+                    <td>{ticketTimestamp(pass.checked_in_at)}{pass.checked_in_by && <><br /><small>{pass.checked_in_by}</small></>}</td></tr>
+                ))}</tbody>
+              </table></div>
+            ))}
+          </section>
+        )}
+        {view === "refunds" && (
+          <>
+            <section class="hq-panel">
+              <h2>Online refund ledger</h2>
+              <p>{member.role === "owner" ? "Use the order link to manage refunds in Ticket Desk. This page does not submit refunds." : "Only the owner can submit refunds from Ticket Desk."}</p>
+              {pending.length > 0 && <p>Awaiting reconciliation: {pending.map((order) => order.reference).join(", ")}.</p>}
+              {report && (refunds.length === 0 ? <p>No recorded online refunds.</p> : (
+                <div class="tk-scroll"><table class="hq-table">
+                  <thead><tr><th>Order</th><th>Refund ID</th><th>Amount</th><th>Tickets voided</th><th>Status</th><th>Reason</th><th>Recorded</th></tr></thead>
+                  <tbody>{refunds.map(({ order, refund }) => (
+                    <tr><td><a href={orderLink(order.id)}>{order.reference}</a></td><td>{refund.id}</td>
+                      <td>{money(refund.amount_cents)}</td><td>{refund.quantity}</td><td>{refund.status}</td>
+                      <td>{refund.reason || "—"}</td><td>{ticketTimestamp(refund.created_at)}{refund.created_by && <><br /><small>{refund.created_by}</small></>}</td></tr>
+                  ))}</tbody>
+                </table></div>
+              ))}
+            </section>
+            {lane() === "production" && !legacy && <p>Legacy refund statuses are unavailable.</p>}
+            {legacyList.some(({ order }) => order.paymentStatus === "refunded") && <section class="hq-panel">
+              <h2>Legacy refund statuses</h2>
+              <p>These are order-level statuses. The legacy ledger does not track a separate refund amount or settlement.</p>
+              <ul>{legacyList.filter(({ order }) => order.paymentStatus === "refunded").map(({ order, duplicate }) =>
+                <li>{order.orderReference} · {order.source}{duplicate && " · Also in online ledger"}</li>
+              )}</ul>
+            </section>}
+          </>
+        )}
+      </div>
+    )}
+  </HqShell>
+</Base>

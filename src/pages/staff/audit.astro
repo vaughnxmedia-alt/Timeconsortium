@@ -1,0 +1,36 @@
+---
+export const prerender = false;
+import Base from "../../layouts/Base.astro";
+import HqShell from "../../components/HqShell.astro";
+import { listDeskEvents } from "../../lib/backend/events";
+import { isStaff } from "../../lib/backend/staff";
+import { auditEntries } from "../../lib/hq/governance";
+import { eventSelection } from "../../lib/hq/navigation.mjs";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect("/staff?next=%2Fstaff%2Faudit");
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+const owner = member.role === "owner";
+if (!owner) Astro.response.status = 403;
+const scope = owner ? eventSelection(Astro.url, await listDeskEvents()) : null;
+const entries = owner ? await auditEntries(scope) : null;
+---
+<Base hq title="Audit Log | Timeless Consortium" description="Private audit history." path="/staff/audit" robots="noindex, nofollow">
+  <HqShell member={member} path="/staff/audit">
+    <div class="hq-workspace">
+      <header><p class="eyebrow">Settings, Security &amp; Privacy</p><h1 class="hq-title">Audit Log</h1></header>
+      <section class="hq-module">
+        <h2>Recent administrative changes</h2>
+        {!owner ? <p>Only the owner can access the audit log.</p> : !scope ? <p>Select a valid event.</p> :
+          entries === null ? <p>The audit database could not be read.</p> : entries.length ? <div class="hq-table-scroll"><table class="hq-table">
+            <thead><tr><th>Time (UTC)</th><th>Scope</th><th>Action</th><th>Actor</th><th>Target</th></tr></thead>
+            <tbody>{entries.map((entry) => <tr>
+              <td><time datetime={entry.created_at}>{entry.created_at.replace("T", " ").slice(0, 19)}</time></td>
+              <td>{entry.event_slug ?? "Organization"}</td><td>{entry.action}</td><td>{entry.actor}</td><td>{entry.target}</td>
+            </tr>)}</tbody>
+          </table></div> : <p>No recorded changes for this scope.</p>}
+      </section>
+    </div>
+  </HqShell>
+</Base>

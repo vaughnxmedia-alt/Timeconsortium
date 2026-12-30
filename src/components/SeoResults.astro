@@ -1,0 +1,134 @@
+---
+import { auditCounts } from "../lib/seo/desk.mjs";
+import { canonicalUrl } from "../lib/seo/policy.mjs";
+
+const { audit, report, dates, inspection, submission, performance } = Astro.props;
+const unavailable = "Unavailable";
+const value = (metric: unknown) => metric ?? unavailable;
+const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
+const providerRows = ["total", "date", "page", "query"] as const;
+const rowNames = { total: "Selected pages", date: "By day", page: "Top pages", query: "Top observed queries" };
+const formatNumber = (metric: unknown, suffix = "") => typeof metric === "number" ? `${number.format(metric)}${suffix}` : unavailable;
+const formatDay = (day?: { year: number; month: number; day: number }) =>
+  day ? `${day.year}-${String(day.month).padStart(2, "0")}-${String(day.day).padStart(2, "0")}` : unavailable;
+const auditSections = audit ? [
+  audit.robots && { name: "Robots", status: audit.robots.status, findings: audit.robots.findings },
+  audit.sitemap && { name: "Sitemap", status: audit.sitemap.status, findings: audit.sitemap.findings },
+  ...audit.redirects.map((record: any) => ({ name: record.path, status: record.status, findings: record.findings })),
+].filter(Boolean) : [];
+---
+
+{report && <section class="hq-module" aria-live="polite">
+  <h2>Search Console results</h2>
+  {report.state !== "ok" ? <p>{report.message}</p> : <>
+    <p>{dates.startDate} through {dates.endDate} · Pacific Time. Retrieved <time datetime={report.checkedAt}>{report.checkedAt}</time>.</p>
+    {providerRows.filter((name) => Object.hasOwn(report.rows, name)).map((name) => <section>
+      <h3>{rowNames[name]}</h3>
+      {report.rows[name].length === 0 ? <p>Google reported no rows for this selection.</p> :
+        <div class="hq-table-scroll"><table>
+          <thead><tr><th scope="col">Result</th><th scope="col">Clicks</th><th scope="col">Impressions</th><th scope="col">Click rate</th><th scope="col">Avg. position</th></tr></thead>
+          <tbody>{report.rows[name].map((row: {label: string; clicks: number; impressions: number; ctr: number; position: number}) =>
+            <tr><th scope="row">{row.label ?? rowNames[name]}</th><td>{number.format(row.clicks)}</td>
+              <td>{number.format(row.impressions)}</td><td>{percent.format(row.ctr)}</td><td>{number.format(row.position)}</td></tr>
+          )}</tbody>
+        </table></div>}
+    </section>)}
+    <p>Page and query lists are limited to 25 rows. Google may omit data; rows do not necessarily add up to totals.</p>
+  </>}
+</section>}
+
+{inspection && <section class="hq-module" aria-live="polite">
+  <h2>Google URL Inspection result</h2>
+  {inspection.state !== "ok" ? <p>{inspection.message}</p> : <>
+    <p><a href={canonicalUrl(inspection.path)} rel="noreferrer">{inspection.path}</a> · Retrieved <time datetime={inspection.checkedAt}>{inspection.checkedAt}</time></p>
+    <dl>
+      <dt>Verdict</dt><dd>{value(inspection.result.verdict)}</dd>
+      <dt>Coverage</dt><dd>{value(inspection.result.coverage)}</dd>
+      <dt>Indexing allowed</dt><dd>{value(inspection.result.indexing)}</dd>
+      <dt>Robots state</dt><dd>{value(inspection.result.robots)}</dd>
+      <dt>Page fetch</dt><dd>{value(inspection.result.fetch)}</dd>
+      <dt>Last crawled</dt><dd>{value(inspection.result.lastCrawled)}</dd>
+      <dt>Google canonical</dt><dd>{value(inspection.result.googleCanonical)}</dd>
+      <dt>User canonical</dt><dd>{value(inspection.result.userCanonical)}</dd>
+    </dl>
+  </>}
+</section>}
+
+{submission && <section class="hq-module" aria-live="polite">
+  <h2>Search Console sitemap result</h2>
+  {submission.state !== "ok" ? <p>{submission.message}</p> : <>
+    <p>Retrieved <time datetime={submission.checkedAt}>{submission.checkedAt}</time>.</p>
+    <dl>
+      <dt>Last submitted</dt><dd>{value(submission.sitemap.lastSubmitted)}</dd>
+      <dt>Last downloaded</dt><dd>{value(submission.sitemap.lastDownloaded)}</dd>
+      <dt>Processing</dt><dd>{typeof submission.sitemap.pending === "boolean" ? submission.sitemap.pending ? "Pending" : "Not pending" : unavailable}</dd>
+      <dt>Warnings</dt><dd>{value(submission.sitemap.warnings)}</dd>
+      <dt>Errors</dt><dd>{value(submission.sitemap.errors)}</dd>
+    </dl>
+  </>}
+</section>}
+
+{performance && <section class="hq-module" aria-live="polite">
+  <h2>Performance readings</h2>
+  <p>{performance.url} · {performance.device} · Retrieved <time datetime={performance.checkedAt}>{performance.checkedAt}</time>.</p>
+  <div class="hq-module-grid">
+    <section>
+      <h3>CrUX field data · 75th percentile</h3>
+      {performance.field.state !== "ok" ? <p>{performance.field.message}</p> : <>
+        <p>Collection period: {formatDay(performance.field.period?.firstDate)}–{formatDay(performance.field.period?.lastDate)}.</p>
+        <dl>
+          <dt>Largest Contentful Paint</dt><dd>{formatNumber(performance.field.lcp, " ms")}</dd>
+          <dt>Interaction to Next Paint</dt><dd>{formatNumber(performance.field.inp, " ms")}</dd>
+          <dt>Cumulative Layout Shift</dt><dd>{formatNumber(performance.field.cls)}</dd>
+        </dl>
+      </>}
+    </section>
+    <section>
+      <h3>PageSpeed Lighthouse · Lab</h3>
+      {performance.lab.state !== "ok" ? <p>{performance.lab.message}</p> : <dl>
+        <dt>Test timestamp</dt><dd>{value(performance.lab.fetchedAt)}</dd>
+        <dt>Performance score</dt><dd>{formatNumber(performance.lab.score, "/100")}</dd>
+        <dt>Largest Contentful Paint</dt><dd>{formatNumber(performance.lab.lcp, " ms")}</dd>
+        <dt>Total Blocking Time</dt><dd>{formatNumber(performance.lab.tbt, " ms")}</dd>
+        <dt>Cumulative Layout Shift</dt><dd>{formatNumber(performance.lab.cls)}</dd>
+      </dl>}
+    </section>
+  </div>
+</section>}
+
+{audit && <section class="hq-module" aria-live="polite">
+  <h2>Public audit results</h2>
+  <p><time datetime={audit.startedAt}>{audit.startedAt}</time> · {auditCounts(audit).action} action item(s) · {auditCounts(audit).review} for review.</p>
+  {audit.findings.length > 0 && <ul>
+    {[...new Set(audit.findings.map((item: { message: string }) => item.message))].map((item) => <li>{item}</li>)}
+  </ul>}
+  <details open>
+    <summary>Public pages</summary>
+    <div class="hq-table-scroll"><table>
+      <thead><tr><th scope="col">Page</th><th scope="col">HTTP</th><th scope="col">Served metadata</th><th scope="col">Structured data</th><th scope="col">Findings</th></tr></thead>
+      <tbody>{audit.pages.map((page: any) => <tr>
+        <th scope="row"><a href={canonicalUrl(page.path)} rel="noreferrer">{page.label}</a></th>
+        <td>{value(page.status)}</td>
+        <td>{page.title ?? unavailable}{page.description && <><br />{page.description}</>}</td>
+        <td>{page.types?.length ? page.types.join(", ") : page.types ? "None" : unavailable}
+          {typeof page.offerCount === "number" && page.types.includes("Event") && <><br />{page.offerCount} published offer(s)</>}
+          {page.eventFacts && <><br />Event name, date and venue found in main copy: {Object.values(page.eventFacts).filter(Boolean).length}/3.</>}
+        </td>
+        <td>{page.findings.length ? <ul>{page.findings.map((item: { message: string }) => <li>{item.message}</li>)}</ul> : "No findings"}</td>
+      </tr>)}</tbody>
+    </table></div>
+  </details>
+  <details>
+    <summary>Sitemap, robots and redirects</summary>
+    <ul>{auditSections.map((record: any) => <li>{record.name}: {value(record.status)} {record.findings.length ? ` · ${record.findings.map((item: { message: string }) => item.message).join(" ")}` : " · No findings"}</li>)}</ul>
+    {audit.sitemap?.missing.length > 0 && <p>Missing from sitemap: {audit.sitemap.missing.join(", ")}</p>}
+  </details>
+</section>}
+
+<style>
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: .5rem; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+  td ul { margin: 0; padding-left: 1.2rem; }
+  dd { margin: 0 0 .7rem; }
+</style>

@@ -116,7 +116,7 @@ export async function addDeskEvent(input: { name: string; date: string; venue: s
   }
   if (venue.length < 2 || venue.length > 120) return { ok: false as const, message: "Enter the venue." };
   const slug = eventSlug(name);
-  if (!slug || slug === reserved) return { ok: false as const, message: "Choose a different event name." };
+  if (!slug || slug === reserved || slug === "all") return { ok: false as const, message: "Choose a different event name." };
   const existing = await listDeskEvents();
   if (existing.some((item) => item.slug === slug)) {
     return { ok: false as const, message: "An event with that name is already on the desk." };

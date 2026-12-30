@@ -2,6 +2,8 @@
 
 Online checkout lives at `/tickets`. Staff manage sales at `/staff/tickets` and scan guests in at `/staff/tickets/check-in`.
 
+The [staff portal architecture](docs/staff-portal-architecture.md) places both routes in Ticketing & Audience Management alongside pricing, orders, attendees, the customer directory, waitlists, and segments. The proposed Settings department will own event configuration and approvals. Until those screens are implemented, use the existing `/staff/tickets` workflow below. Future audience and marketing views link to the same customer and consent records; they do not own separate contact lists or ticket ledgers.
+
 Prices are in `src/lib/ticketing/catalog.mjs` and in the migration. Buyers pay exactly the listed price. General Admission and VIP each move to the next release only after every ticket in the current release is paid for.
 
 ## Environments
@@ -10,7 +12,7 @@ Only the Vercel Production deployment uses live inventory. Every other deploymen
 
 ## Database
 
-Apply `supabase/migrations/20261230160000_ticketing_engine.sql` and `supabase/migrations/20261230180000_event_policies.sql`. They only add `ticketing_*` tables, columns, and functions.
+Apply the ticketing migrations in order: `20261230160000_ticketing_engine.sql`, `20261230180000_event_policies.sql`, and `20261230190000_funnel_preview.sql`, under `supabase/migrations/`. The third migration also enabled the temporary production funnel preview described below; account for this when setting up a new production environment.
 
 ## Preview (sandbox)
 
@@ -30,7 +32,7 @@ Sandbox checkout confirms payments directly with Square, so a webhook is optiona
 
 Sales open at January 1, 2027, 12:00 AM CST only when every required check passes. Otherwise the signup form stays in place.
 
-A temporary funnel preview is on so the purchase buttons and checkout can be checked before launch. Set `FUNNEL_PREVIEW` to false in `src/lib/ticketing/catalog.mjs` and set `funnel_preview` to false on the production settings row to restore the launch timer.
+A temporary production funnel preview is on so the purchase buttons and checkout can be checked before launch. It is not the isolated Vercel Preview sandbox. Set `FUNNEL_PREVIEW` to false in `src/lib/ticketing/catalog.mjs` and set `funnel_preview` to false on the production settings row to restore the launch timer and normal sales gates.
 
 ## Behavior notes
 

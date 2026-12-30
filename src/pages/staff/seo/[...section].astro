@@ -1,0 +1,274 @@
+---
+export const prerender = false;
+
+import Base from "../../../layouts/Base.astro";
+import HqShell from "../../../components/HqShell.astro";
+import SeoResults from "../../../components/SeoResults.astro";
+import { aboutPage, namibiaEditorial, pages, sponsorPage } from "../../../config/site";
+import { env } from "../../../lib/backend/env";
+import { listDeskEvents } from "../../../lib/backend/events";
+import { isStaff } from "../../../lib/backend/staff";
+import { eventSelection } from "../../../lib/hq/navigation.mjs";
+import { auditSite } from "../../../lib/seo/audit.mjs";
+import { AUDIT_SECTIONS, SEO_SECTIONS, seoSection } from "../../../lib/seo/desk.mjs";
+import { canonicalUrl, CRAWL_DISALLOWS, PUBLIC_REDIRECTS, scopedPages, SITE_ORIGIN, SITEMAP_PATH } from "../../../lib/seo/policy.mjs";
+import { bingSiteAccess, inspectIndex, performanceReport, providerConfig, providerStatus, registeredSitemap, searchDates, searchReport } from "../../../lib/seo/providers.mjs";
+
+const privateHeaders = {
+  "Cache-Control": "private, no-store",
+  "Referrer-Policy": "no-referrer",
+  "X-Robots-Tag": "noindex, nofollow",
+};
+for (const [name, value] of Object.entries(privateHeaders)) Astro.response.headers.set(name, value);
+const redirect = (location: string) => new Response(null, { status: 303, headers: { ...privateHeaders, Location: location } });
+const section = seoSection(Astro.params.section);
+if (!section) return new Response("Not found", { status: 404, headers: privateHeaders });
+const path = section === "overview" ? "/staff/seo" : `/staff/seo/${section}`;
+const member = await isStaff(Astro.cookies);
+if (!member) return redirect(`/staff?next=${encodeURIComponent(path + Astro.url.search)}`);
+if (!member.passwordSet) return redirect("/staff/password");
+
+const events = await listDeskEvents();
+const scope = eventSelection(Astro.url, events);
+const inventory = scope ? scopedPages(scope) : [];
+const eventName = events.find((item) => item.slug === scope)?.name;
+const config = providerConfig(env);
+const ready = providerStatus(config);
+const searchView = section === "search" || section === "keywords";
+const auditView = AUDIT_SECTIONS.includes(section);
+const isOwner = member.role === "owner";
+const selectionQuery = Astro.url.searchParams.get("event");
+const postTarget = `${path}${selectionQuery ? `?${new URLSearchParams({ event: selectionQuery })}` : ""}`;
+const sitemap = `${SITE_ORIGIN}${SITEMAP_PATH}`;
+const storedMetadata = new Map([
+  ["/", pages.home], ["/about", aboutPage], ["/discover/namibia-editorial", namibiaEditorial],
+  ["/reverie-and-ember", pages.event], ["/vendor-hub", pages.vendor],
+  ["/vendor-hub/request", pages.vendorRequest], ["/partner-with-us", sponsorPage],
+]);
+const dateInput = (value: string | null) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "";
+let from = dateInput(Astro.url.searchParams.get("from"));
+let to = dateInput(Astro.url.searchParams.get("to"));
+let dates = searchDates(from, to);
+let selectedPath = inventory[0]?.path ?? "";
+let device = "mobile";
+let audit = null;
+let report = null;
+let inspection = null;
+let submission = null;
+let bing = null;
+let performance = null;
+let error = "";
+
+if (Astro.request.method === "POST") {
+  if (!isOwner || Astro.request.headers.get("origin") !== Astro.url.origin) {
+    return new Response("Forbidden", { status: 403, headers: privateHeaders });
+  }
+  const form = await Astro.request.formData().catch(() => null);
+  const action = form?.get("action");
+  if (!scope || !inventory.length) {
+    error = "Choose a known scope with published search landing pages.";
+  } else if (action === "audit" && auditView && config.production) {
+    audit = await auditSite({ scope });
+  } else if (action === "search" && searchView) {
+    const formFrom = form?.get("from");
+    const formTo = form?.get("to");
+    from = typeof formFrom === "string" ? formFrom : "";
+    to = typeof formTo === "string" ? formTo : "";
+    dates = searchDates(from, to);
+    if (!dates) {
+      error = "Enter a valid completed Google reporting period of 1–90 days within the last 480 days.";
+    } else {
+      report = await searchReport(config, { scope, dates, dimensions: section === "keywords" ? ["query"] : [null, "date", "page"] });
+    }
+  } else if ((action === "inspect" && section === "indexing") || (action === "performance" && section === "performance")) {
+    const value = form?.get("path");
+    selectedPath = typeof value === "string" && inventory.some(({ path }) => path === value) ? value : "";
+    if (!selectedPath) {
+      error = "Choose an approved public page.";
+    } else if (action === "inspect") {
+      inspection = await inspectIndex(config, scope, selectedPath);
+    } else {
+      const requestedDevice = form?.get("device");
+      if (requestedDevice !== "mobile" && requestedDevice !== "desktop") {
+        error = "Choose mobile or desktop.";
+      } else {
+        device = requestedDevice;
+        performance = await performanceReport(config, scope, selectedPath, device);
+      }
+    }
+  } else if (action === "sitemap" && (section === "sitemaps" || section === "integrations") && scope === "all") {
+    submission = await registeredSitemap(config);
+  } else if (action === "bing-access" && section === "integrations" && scope === "all") {
+    bing = await bingSiteAccess(config);
+  } else {
+    return new Response("Invalid report action", { status: 400, headers: privateHeaders });
+  }
+} else if (Astro.request.method !== "GET" && Astro.request.method !== "HEAD") {
+  return new Response("Method not allowed", { status: 405, headers: { ...privateHeaders, Allow: "GET, HEAD, POST" } });
+}
+
+const { title, intro } = SEO_SECTIONS[section];
+const reportLabel = (enabled: boolean) => enabled ? "Configured; verify with a read" : "Unavailable in this environment";
+const searchConsole = "https://search.google.com/search-console";
+const scopedRedirects = PUBLIC_REDIRECTS.filter((item) => scope === "all" || item.event === scope);
+---
+
+<Base hq title={`${title} | Timeless Consortium HQ`} description={intro} {path} robots="noindex, nofollow">
+  <HqShell {member} {path}>
+    <div class="hq-workspace seo-desk">
+      <header>
+        <p>SEO &amp; Search Intelligence</p>
+        <h1 class="hq-title">{title}</h1>
+        <p class="hq-platform-subtitle">{intro}</p>
+      </header>
+      <p class="hq-scope-note">
+        {scope === "all" ? "Organization-wide · Approved public landing pages" :
+          scope ? `Event: ${eventName ?? scope}` : "Unknown event. Choose an event or Organization-wide."}
+        {scope && !inventory.length ? " This event does not have approved public search pages yet." : ""}
+      </p>
+      {error && <p class="form-error" role="alert">{error}</p>}
+
+      {inventory.length > 0 && <>
+        {section === "overview" && <div class="hq-module-grid">
+          <section class="hq-module"><h2>Public search scope</h2><p>{inventory.length} approved landing {inventory.length === 1 ? "page" : "pages"}. Private routes and the ticket funnel are excluded.</p></section>
+          <section class="hq-module"><h2>Search Console</h2><p>{reportLabel(ready.search)}</p></section>
+          <section class="hq-module"><h2>Current review</h2><p>{audit ? "See the findings below." : "No live audit has been run in this view."}</p></section>
+        </div>}
+
+        {section === "content" && <section class="hq-module">
+          <h2>Configured page metadata</h2>
+          <p>These are the values in this build’s public content. A live audit tests what the site actually serves.</p>
+          <div class="hq-table-scroll"><table>
+            <thead><tr><th scope="col">Page</th><th scope="col">Title</th><th scope="col">Description</th></tr></thead>
+            <tbody>{inventory.map(({ path, label }) => <tr>
+              <th scope="row"><a href={canonicalUrl(path)} rel="noreferrer">{label}</a></th>
+              <td>{storedMetadata.get(path)?.title ?? "Not in source inventory"}</td>
+              <td>{storedMetadata.get(path)?.description ?? "Not in source inventory"}</td>
+            </tr>)}</tbody>
+          </table></div>
+          <p>For answer and AI discovery, make the event name, what it is, the date and the venue clear in visible copy. Keep those facts aligned with markup and do not add unconfirmed information for search engines.</p>
+        </section>}
+
+        {searchView && <section class="hq-module">
+          <h2>Google Search Console · Web</h2>
+          <p>Dates use Pacific Time. Reports use finalized, page-aggregated data and exclude private and unapproved URLs.
+            {section === "keywords" ? " Google may withhold low-volume queries; these are observed queries, not keyword volume estimates." : " Impressions and clicks are Google Search activity, not website visits or ticket conversions."}</p>
+          {!ready.search ? <p>{reportLabel(false)}</p> : isOwner ? <form method="post" action={postTarget} class="seo-controls">
+            <input type="hidden" name="action" value="search" />
+            <label>From <input type="date" name="from" value={from || dates?.startDate} required /></label>
+            <label>To <input type="date" name="to" value={to || dates?.endDate} required /></label>
+            <button type="submit" class="button">{section === "keywords" ? "Read observed queries" : "Read search performance"}</button>
+          </form> : <p>Only the owner can request provider data.</p>}
+        </section>}
+
+        {section === "structured-data" && <section class="hq-module">
+          <h2>Event markup</h2>
+          <p>The event’s single canonical Event node includes the published date and venue. The approximate itinerary stays in visible text. Offer markup appears only for currently available, priced admission in the approved live purchase flow.</p>
+          <p>Source validation is not Google rich-result approval. <a href="https://search.google.com/test/rich-results" rel="noreferrer">Open Google’s Rich Results Test</a>.</p>
+        </section>}
+
+        {section === "sitemaps" && <section class="hq-module">
+          <h2>Public sitemap</h2>
+          <p><a href={sitemap} rel="noreferrer">{sitemap}</a></p>
+          <ul>{inventory.map(({ path, label }) => <li><a href={canonicalUrl(path)} rel="noreferrer">{label}</a></li>)}</ul>
+          <p>This allowlist is configured in the project. Live verification checks the deployed sitemap; Search Console separately reports submission state.</p>
+        </section>}
+
+        {section === "indexing" && <section class="hq-module">
+          <h2>Inspect the indexed version</h2>
+          <p>Google reports the version it knows about, not a live rich-results test or an indexing request. No submission is performed.</p>
+          {!ready.search ? <p>{reportLabel(false)}</p> : isOwner ? <form method="post" action={postTarget} class="seo-controls">
+            <input type="hidden" name="action" value="inspect" />
+            <label>Public page <select name="path">{inventory.map(({ path, label }) => <option value={path} selected={selectedPath === path}>{label}</option>)}</select></label>
+            <button type="submit" class="button">Read Google’s index status</button>
+          </form> : <p>Only the owner can request provider data.</p>}
+        </section>}
+
+        {section === "redirects" && <section class="hq-module">
+          <h2>Configured public redirect</h2>
+          <p>Private redirects, checkout and staff compatibility aliases are outside this report.</p>
+          <ul>{scopedRedirects.map(({ path, destination }) => <li><code>{path}</code> → <code>{destination}</code> · HTTP 301 expected</li>)}</ul>
+        </section>}
+
+        {section === "crawlers" && <section class="hq-module">
+          <h2>Public crawler policy</h2>
+          <p><a href={`${SITE_ORIGIN}/robots.txt`} rel="noreferrer">Open deployed robots.txt</a></p>
+          <p>Wildcard crawl exclusions in this build: {CRAWL_DISALLOWS.join(", ")}.</p>
+          <p>Robots rules limit cooperative crawling; they do not enforce privacy, prove that bots have visited, or guarantee deindexing. There are no separate AI-agent rules in this build.</p>
+        </section>}
+
+        {section === "ai-visibility" && <section class="hq-module">
+          <h2>Citation evidence</h2>
+          <p>There is no connected AI citation feed. Mentions and citations are unavailable here. A missing result is not a measured zero.</p>
+          <ul>
+            <li><a href="https://www.bing.com/webmasters" rel="noreferrer">Open Bing Webmaster Tools</a> and select AI Performance for the verified site, when available. Review cited pages against the list below.</li>
+            <li>Google Search Console web clicks and impressions do not isolate AI visibility and must not be used as citation counts.</li>
+            <li>For manual observations, keep the platform, date, exact prompt, cited URL and a dated copy of the response together. Do not treat those observations as market-wide rankings.</li>
+          </ul>
+          <h3>Approved public pages for this scope</h3>
+          <ul>{inventory.map(({ path, label }) => <li><a href={canonicalUrl(path)} rel="noreferrer">{label}</a></li>)}</ul>
+        </section>}
+
+        {section === "performance" && <section class="hq-module">
+          <h2>Test a public page</h2>
+          <p>CrUX is field data from eligible Chrome users and may omit low-traffic pages. Lighthouse runs once under lab conditions. It does not measure field INP; Total Blocking Time is shown separately.</p>
+          {!ready.crux && !ready.pageSpeed ? <p>{reportLabel(false)}</p> : isOwner ? <form method="post" action={postTarget} class="seo-controls">
+            <input type="hidden" name="action" value="performance" />
+            <label>Page <select name="path">{inventory.map(({ path, label }) => <option value={path} selected={selectedPath === path}>{label}</option>)}</select></label>
+            <label>Device <select name="device"><option value="mobile" selected={device === "mobile"}>Mobile</option><option value="desktop" selected={device === "desktop"}>Desktop</option></select></label>
+            <button type="submit" class="button">Read field and lab data</button>
+          </form> : <p>Only the owner can request provider data.</p>}
+        </section>}
+
+        {section === "integrations" && <section class="hq-module">
+          <h2>Configured provider reads</h2>
+          <dl>
+            <dt><a href={searchConsole} rel="noreferrer">Google Search Console</a></dt><dd>{reportLabel(ready.search)}</dd>
+            <dt>Chrome UX Report</dt><dd>{reportLabel(ready.crux)}</dd>
+            <dt>PageSpeed Insights</dt><dd>{reportLabel(ready.pageSpeed)}</dd>
+            <dt><a href="https://www.bing.com/webmasters" rel="noreferrer">Bing Webmaster Tools</a></dt><dd>{reportLabel(ready.bing)}. This connection checks site access, not citation or traffic data.</dd>
+          </dl>
+          <p>Connections are managed by the deployment owner. These reports do not register sites, change provider settings, request indexing or submit sitemaps.</p>
+        </section>}
+
+        {(section === "integrations" || section === "sitemaps") && scope === "all" && ready.search && isOwner && <section class="hq-module">
+          <h2>Verify Search Console access</h2>
+          <form method="post" action={postTarget}>
+            <button type="submit" class="button" name="action" value="sitemap">Read registered sitemap</button>
+          </form>
+        </section>}
+
+        {section === "integrations" && scope === "all" && ready.bing && isOwner && <section class="hq-module">
+          <h2>Verify Bing Webmaster Tools access</h2>
+          <form method="post" action={postTarget}>
+            <button type="submit" class="button" name="action" value="bing-access">Read Bing site access</button>
+          </form>
+          {bing && <p aria-live="polite">{bing.state !== "ok" ? bing.message : <>
+            Bing returned the canonical site. Verification: {bing.verified === null ? "Unavailable" : bing.verified ? "Verified" : "Not verified"}.
+            {" "}Retrieved <time datetime={bing.checkedAt}>{bing.checkedAt}</time>.
+          </>}</p>}
+        </section>}
+
+        {auditView && <section class="hq-module">
+          <h2>Live public checks</h2>
+          <p>Checks the scoped landing pages, expected redirects, and shared robots and sitemap files without following redirects. Runs are not retained in HQ.</p>
+          {isOwner && config.production ? <form method="post" action={postTarget}>
+            <button type="submit" class="button" name="action" value="audit">Run public checks</button>
+          </form> : <p>{!config.production ? "Live audits are unavailable in this environment." : "Only the owner can run live audits."}</p>}
+          {section === "audits" && <p>The repository audit command can produce a timestamped JSON artifact for CI or a scheduled runner. No schedule or remediation ledger is configured.</p>}
+        </section>}
+
+        <SeoResults {audit} {report} {dates} {inspection} {submission} {performance} />
+      </>}
+    </div>
+  </HqShell>
+</Base>
+
+<style>
+  .seo-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+  .seo-controls label { display: grid; gap: .2rem; }
+  .seo-controls :is(input, select) { min-height: 2.45rem; color: var(--ink); background: white; font: inherit; max-width: 100%; }
+  .seo-desk td, .seo-desk th { text-align: left; vertical-align: top; padding: .5rem; border-bottom: 1px solid var(--line); }
+  .seo-desk table { width: 100%; border-collapse: collapse; }
+  .seo-desk dd { margin: 0 0 .7rem; }
+</style>

@@ -3,6 +3,8 @@ export const prerender = false;
 import type { APIRoute } from "astro";
 import { addManualOrder } from "../../lib/backend/orders";
 import { isStaff } from "../../lib/backend/staff";
+import { reverieSlug } from "../../lib/hq/navigation.mjs";
+import { lane } from "../../lib/ticketing/db";
 import { rememberError } from "../../lib/vendor/server";
 
 function text(form: FormData, name: string, max: number) {
@@ -11,10 +13,15 @@ function text(form: FormData, name: string, max: number) {
     .slice(0, max);
 }
 
-export const POST: APIRoute = async ({ request, cookies, redirect }) => {
+export const POST: APIRoute = async ({ request, cookies, redirect, url }) => {
   const member = await isStaff(cookies);
   if (!member) return redirect("/staff?next=/staff/tickets");
   if (!member.passwordSet) return redirect("/staff/password");
+  if (lane() !== "production" || (url.searchParams.get("event") ?? reverieSlug) !== reverieSlug) {
+    return new Response("Legacy order entry is only available for the live Reverie & Ember ledger.", {
+      status: 404, headers: { "Cache-Control": "private, no-store" },
+    });
+  }
   const form = await request.formData().catch(() => null);
   if (!form) return redirect("/staff/tickets");
   const dollars = Number(text(form, "amount", 12).replace(/[$,]/g, ""));
@@ -32,5 +39,5 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
     recordedBy: member.email,
   });
   if (!result.ok) rememberError(cookies, result.message);
-  return redirect("/staff/tickets");
+  return redirect(`/staff/tickets?event=${reverieSlug}`);
 };

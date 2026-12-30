@@ -1,0 +1,79 @@
+---
+export const prerender = false;
+
+import Base from "../../../layouts/Base.astro";
+import HqShell from "../../../components/HqShell.astro";
+import { isStaff } from "../../../lib/backend/staff";
+import { audienceFilters, audienceHref, audienceIdentities, audienceSources, hasNextAudiencePage, listAudience } from "../../../lib/hq/audience";
+import { hqEvent, privateHeaders, ticketTimestamp } from "../../../lib/hq/ticket-operations";
+import { lane } from "../../../lib/ticketing/db";
+import "../../../styles/tickets.css";
+
+const path = "/staff/audience";
+privateHeaders(Astro.response.headers);
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect(`/staff?${new URLSearchParams({ next: `${path}${Astro.url.search}` })}`);
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+const event = await hqEvent(Astro.url);
+const filters = audienceFilters(Astro.url);
+const data = event ? await listAudience(event, filters).catch(() => null) : null;
+if (!event) Astro.response.status = 404;
+---
+
+<Base hq title="Customer Directory | Timeless Consortium" description="Private audience directory." path={path} robots="noindex, nofollow">
+  <HqShell member={member} path={path}>
+    <h1 class="hq-title">Customer Directory</h1>
+    {!event ? <p role="alert">That event is not in the event registry.</p> : (
+      <div class="tk-desk">
+        {lane() === "sandbox" && <p class="tk-test">Sandbox directory. Production records do not appear here.</p>}
+        <p>Source records stay separate until there is evidence that they belong to the same contact. An order or signup is not promotional consent.</p>
+        <form class="form tk-inline" action={path} method="get" role="search">
+          <input type="hidden" name="event" value={event} />
+          <div class="field"><label for="q">Find a contact</label><input id="q" name="q" type="search" value={filters.query} maxlength="100" placeholder="Name, email, phone, or order" /></div>
+          <div class="field"><label for="source">Record type</label><select id="source" name="source">
+            <option value="">All record types</option>
+            {Object.entries(audienceSources).map(([id, name]) => <option value={id} selected={filters.source === id}>{name}</option>)}
+          </select></div>
+          <div class="field"><label for="identity">Identity</label><select id="identity" name="identity">
+            <option value="">All identity states</option>
+            {Object.entries(audienceIdentities).map(([id, name]) => <option value={id} selected={filters.identity === id}>{name}</option>)}
+          </select></div>
+          <button class="button" type="submit">Apply filters</button>
+        </form>
+        {data && member.role === "owner" && <p><a href={audienceHref(`${path}/contacts.csv`, event, { ...filters, page: 1 })}>Export matching records (CSV)</a></p>}
+        {!data ? <p class="preview-note">The audience database is unavailable.</p> : (
+          <section aria-label="Directory results">
+            <p>{data.total} matching {data.total === 1 ? "record" : "records"}</p>
+            {data.rows.length === 0 ? <p>No records on this page.</p> : (
+              <div class="tk-scroll">
+                <table class="hq-table">
+                  <thead><tr><th>Contact</th><th>Contact details</th><th>Linked activity</th><th>Promotional email</th><th>Last activity</th></tr></thead>
+                  <tbody>{data.rows.map((record) => (
+                    <tr>
+                      <td><strong>{record.name || "Name not on record"}</strong><br /><small>{audienceIdentities[record.identity]}</small></td>
+                      <td>{record.email || "—"}{record.phone && <><br />{record.phone}</>}</td>
+                      <td>{record.memberships.length ? <details>
+                        <summary>{record.memberships.length} {record.memberships.length === 1 ? "record" : "records"}</summary>
+                        <ul>{record.memberships.map((item) => <li>
+                          {audienceSources[item.source] ?? item.source}{item.detail && ` · ${item.detail}`}
+                          {item.quantity !== null && ` · Qty ${item.quantity}`}
+                          {item.attended && " · Checked in"} · {ticketTimestamp(item.created_at)}
+                        </li>)}</ul>
+                      </details> : "No event activity"}</td>
+                      <td>{record.email_eligible ? "Eligible" : "Not eligible"}</td>
+                      <td>{ticketTimestamp(record.latest)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+            <nav class="tk-actions" aria-label="Directory pages">
+              {filters.page > 1 && <a href={audienceHref(path, event, { ...filters, page: filters.page - 1 })}>Previous page</a>}
+              {hasNextAudiencePage(data.total, filters.page) && <a href={audienceHref(path, event, { ...filters, page: filters.page + 1 })}>Next page</a>}
+            </nav>
+          </section>
+        )}
+      </div>
+    )}
+  </HqShell>
+</Base>

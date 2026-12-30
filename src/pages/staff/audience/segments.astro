@@ -1,0 +1,47 @@
+---
+export const prerender = false;
+
+import Base from "../../../layouts/Base.astro";
+import HqShell from "../../../components/HqShell.astro";
+import { isStaff } from "../../../lib/backend/staff";
+import { eligibleEmails, listSegments } from "../../../lib/hq/audience";
+import { eventUrl, hqEvent, privateHeaders } from "../../../lib/hq/ticket-operations";
+import { lane } from "../../../lib/ticketing/db";
+
+const path = "/staff/audience/segments";
+privateHeaders(Astro.response.headers);
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect(`/staff?${new URLSearchParams({ next: `${path}${Astro.url.search}` })}`);
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+const event = await hqEvent(Astro.url);
+const segments = event ? await listSegments().catch(() => null) : null;
+const stats = event && segments ? await Promise.all(segments.map(async (segment) => ({
+  ...segment,
+  eligible: await eligibleEmails(segment.id, event).then((addresses) => addresses.length).catch(() => null),
+}))) : null;
+if (!event) Astro.response.status = 404;
+---
+
+<Base hq title="Audience Segments | Timeless Consortium" description="Reusable private audience segments." path={path} robots="noindex, nofollow">
+  <HqShell member={member} path={path}>
+    <h1 class="hq-title">Audience Segments</h1>
+    {!event ? <p role="alert">That event is not in the event registry.</p> : (
+      <>
+        {lane() === "sandbox" && <p class="tk-test">Sandbox counts only.</p>}
+        <p>These are shared campaign segments. Counts show addresses eligible for promotional email now, not every record that matches the segment. An explicit verified opt-in is required and suppressed addresses are excluded.</p>
+        <p><a href={eventUrl("/staff/marketing/campaigns", event)}>Open campaigns</a></p>
+        {!stats ? <p class="preview-note">Audience segments are unavailable.</p> : (
+          <ul class="review-list">
+            {stats.map((segment) => (
+              <li class="review-card">
+                <h2>{segment.name}</h2>
+                <p>{segment.description}</p>
+                <p>{segment.eligible === null ? "Eligibility unavailable" : `${segment.eligible} eligible ${segment.eligible === 1 ? "address" : "addresses"}`}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </>
+    )}
+  </HqShell>
+</Base>

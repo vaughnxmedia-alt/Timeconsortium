@@ -3,16 +3,27 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
-import { existsSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { startDatabase } from "./harness.mjs";
 
-if (existsSync("data")) {
-  console.error("Run this in a checkout without a data/ folder; it creates and removes local staff data.");
-  process.exit(1);
+// Build a small app fixture without copying .env or touching developer staff data.
+const project = fileURLToPath(new URL("../", import.meta.url));
+const fixture = mkdtempSync(join(tmpdir(), "tc-e2e-"));
+for (const file of ["astro.config.mjs", "tsconfig.json", "package.json", "src"]) {
+  cpSync(join(project, file), join(fixture, file), {
+    recursive: true,
+    filter: (path) => !path.split("/").at(-1).startsWith("._"),
+  });
 }
+for (const directory of ["node_modules", "public"]) symlinkSync(join(project, directory), join(fixture, directory), "dir");
 const serve = process.argv.includes("--serve");
-const port = 4391;
+const port = Number(process.env.E2E_PORT ?? 4391);
+const mockPort = port + 1;
+if (!Number.isInteger(port) || port < 1024 || mockPort > 65535) throw new Error("E2E_PORT must allow two adjacent non-privileged ports.");
 const base = `http://127.0.0.1:${port}`;
 const hookUrl = "https://example.test/api/square-webhook";
 const hookKey = "local-hook-key";
@@ -38,6 +49,19 @@ const server = createServer(async (req, res) => {
   };
   try {
     if (path.startsWith("/rest/v1/rpc/ticketing_")) return send(200, await db.rpc(path.split("ticketing_")[1], body));
+    if (path === "/rest/v1/rpc/hq_audience_directory" || path === "/rest/v1/rpc/hq_audience_waitlist") {
+      const directory = path.endsWith("_directory");
+      const args = [body.p_env, body.p_event, body.p_query, body.p_source];
+      if (directory) args.push(body.p_identity);
+      args.push(body.p_limit, body.p_offset);
+      const [{ result }] = await db.sql(`select public.hq_audience_${directory ? "directory" : "waitlist"}(${args.map((_, i) => `$${i + 1}`).join(",")}) as result`, args);
+      return send(200, result);
+    }
+    if (path === "/rest/v1/hq_audience_export_audit" && req.method === "POST") {
+      await db.sql("insert into public.hq_audience_export_audit(environment,event_slug,actor_id,row_count) values ($1,$2,$3,$4)",
+        [body.environment, body.event_slug, body.actor_id, body.row_count]);
+      return res.writeHead(201).end();
+    }
     if (path === "/v1/square.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(fakeSdk);
     if (path === "/domains") return send(200, { data: [{ name: "timelessconsortium.com", status: "verified" }] });
     if (path === "/last-email" && mail.length) {
@@ -75,11 +99,16 @@ const server = createServer(async (req, res) => {
     send(400, { message: error.message });
   }
 });
-await new Promise((r) => server.listen(4392, "127.0.0.1", r));
-const mock = "http://127.0.0.1:4392";
+await new Promise((r) => server.listen(mockPort, "127.0.0.1", r));
+const mock = `http://127.0.0.1:${mockPort}`;
 
-execFileSync("node", ["scripts/create-staff-owner.mjs", "--file", "owner@example.com"]);
+execFileSync("node", [join(project, "scripts/create-staff-owner.mjs"), "--file", "owner@example.com"], { cwd: fixture });
+writeFileSync(join(fixture, "data/private/events.json"), JSON.stringify({ events: [{
+  id: "future", slug: "future-event", name: "Future Event", dateISO: "2028-01-01",
+  dateLabel: "January 1, 2028", venue: "Future Venue", builtin: false,
+}] }));
 const app = spawn("node_modules/.bin/astro", ["dev", "--host", "127.0.0.1", "--port", String(port)], {
+  cwd: fixture,
   stdio: ["ignore", "ignore", "inherit"],
   env: {
     ...process.env, VERCEL: "", VERCEL_ENV: "", SUPABASE_URL: "", SUPABASE_SECRET_KEY: "",
@@ -94,7 +123,7 @@ const shutdown = async (code) => {
   app.kill();
   server.close();
   await db.stop();
-  rmSync("data", { recursive: true, force: true });
+  rmSync(fixture, { recursive: true, force: true });
   process.exit(code);
 };
 process.on("SIGINT", () => shutdown(0));
@@ -210,7 +239,26 @@ try {
   const staff = client();
   assert.equal((await staff.post("/api/staff-checkin", { code: "x" })).http, 401);
   assert.equal((await staff.get("/staff/tickets/guests.csv")).status, 302);
+  assert.equal((await staff.get("/staff/audience/contacts.csv")).status, 401);
   await staff.form("/api/staff-login", { intent: "choose", email: "owner@example.com", password: "local-test-pass", confirm: "local-test-pass" });
+  const anonymousSeo = await client().get("/staff/seo/keywords?event=reverie-and-ember");
+  assert.equal(anonymousSeo.status, 303);
+  assert.equal(anonymousSeo.headers.get("x-robots-tag"), "noindex, nofollow");
+  assert.equal(new URL(anonymousSeo.headers.get("location"), base).searchParams.get("next"), "/staff/seo/keywords?event=reverie-and-ember");
+  const seo = await staff.get("/staff/seo?event=reverie-and-ember");
+  assert.equal(seo.status, 200);
+  assert.equal(seo.headers.get("cache-control"), "private, no-store");
+  assert.match(await seo.text(), /Search Intelligence Overview/);
+  assert.match(await staff.html("/staff/seo/content?event=future-event"), /does not have approved public search pages/);
+  assert.equal((await staff.get("/staff/seo/audits", {
+    method: "POST", headers: { origin: "https://not-the-staff-origin.example" }, body: new URLSearchParams({ action: "audit" }),
+  })).status, 403);
+  const eventHtml = await staff.html("/reverie-and-ember");
+  assert.equal((eventHtml.match(/"@type":"Event"/g) ?? []).length, 1);
+  assert.doesNotMatch(eventHtml, /"@type":"Offer"/);
+  assert.equal((await staff.get("/the-evening")).status, 301);
+  step("SEO auth, scope, public markup and redirect");
+
   const desk = await staff.html("/staff/tickets");
   assert.ok(desk.includes("$160") && desk.includes("Ada Guest"));
   const act = (data) => staff.form("/api/staff-ticketing", data);
@@ -219,6 +267,27 @@ try {
   assert.equal((await staff.post("/api/staff-checkin", { code: paid.passes[0].code })).result, "duplicate");
   assert.match(await staff.html("/staff/tickets/check-in"), /Ada Guest/);
   assert.match(await staff.html("/staff/tickets/guests.csv"), /checked_in/);
+  assert.match(await staff.html("/staff/tickets/inventory?event=all"), /\$12,725/);
+  assert.match(await staff.html("/staff/tickets/orders?event=reverie-and-ember"), /Ada Guest/);
+  assert.match(await staff.html("/staff/tickets/attendees?event=reverie-and-ember"), /Ada Guest/);
+  for (const suffix of ["", "/orders", "/attendees", "/inventory", "/refunds", "/check-in"]) {
+    const future = await staff.get(`/staff/tickets${suffix}?event=future-event`);
+    assert.equal(future.status, 200);
+    assert.doesNotMatch(await future.text(), /Ada Guest|\$12,725/);
+  }
+  assert.equal((await staff.get("/staff/tickets/guests.csv?event=future-event")).status, 404);
+  assert.equal((await staff.post("/api/staff-checkin?event=future-event", { code: paid.passes[1].code })).http, 404);
+  const audience = await staff.html("/staff/audience?event=reverie-and-ember&q=Ada");
+  assert.match(audience, /Ada Guest/);
+  assert.match(audience, /Unresolved source record/);
+  assert.doesNotMatch(await staff.html("/staff/audience?event=future-event&q=Ada"), /Ada Guest/);
+  await db.sql("insert into public.ticketing_waitlist(environment,category,name,email,quantity) values ('sandbox','ga','=1+1','csv-test@example.com',1)");
+  const exportCsv = await staff.get("/staff/audience/contacts.csv?event=reverie-and-ember&q=csv-test");
+  assert.equal(exportCsv.status, 200);
+  assert.equal(exportCsv.headers.get("cache-control"), "private, no-store");
+  assert.match(await exportCsv.text(), /\"'=1\+1\"/);
+  assert.equal((await db.sql("select row_count from public.hq_audience_export_audit"))[0].row_count, 1);
+  assert.match(await staff.html("/staff/audience/waitlist?event=reverie-and-ember&source=ga"), /csv-test@example.com/);
   step("staff dashboard, check-in, and export");
 
   assert.match(await act({ intent: "allocate", kind: "sponsor", category: "vip", quantity: "2", firstName: "Sam", lastName: "Sponsor", email: "sam@example.com" }), /done=allocate/);

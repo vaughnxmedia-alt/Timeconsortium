@@ -1,0 +1,85 @@
+---
+export const prerender = false;
+import Base from "../../../layouts/Base.astro";
+import HqShell from "../../../components/HqShell.astro";
+import { isStaff } from "../../../lib/backend/staff";
+import { privacyKinds, privacyRequests, retentionDatasets, retentionPolicies } from "../../../lib/hq/governance";
+
+const section = Astro.params.section ?? "";
+const titles: Record<string, string> = { "": "Privacy Requests", consent: "Consent and Preferences", retention: "Data Retention" };
+if (!Object.hasOwn(titles, section)) return Astro.redirect("/staff/privacy");
+const path = section ? `/staff/privacy/${section}` : "/staff/privacy";
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect(`/staff?next=${encodeURIComponent(path)}`);
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+const owner = member.role === "owner";
+if (section !== "consent" && !owner) Astro.response.status = 403;
+const cases = owner && !section ? await privacyRequests() : null;
+const retention = owner && section === "retention" ? await retentionPolicies() : null;
+const labels: Record<string, string> = {
+  access: "Access", correction: "Correction", deletion: "Deletion", opt_out: "Opt-out", other: "Other",
+  analytics: "Visitor analytics", marketing: "Marketing records", privacy_requests: "Privacy requests", financial: "Financial records",
+};
+const feedback: Record<string, string> = {
+  saved: "Saved and recorded in the audit log.", conflict: "This request was already updated. Review the current status.",
+  invalid: "That change was invalid and was not saved.", unavailable: "The change could not be saved.",
+};
+const result = Astro.url.searchParams.get("result") ?? "";
+---
+<Base hq title={`${titles[section]} | Timeless Consortium`} description="Private data governance desk." path={path} robots="noindex, nofollow">
+  <HqShell member={member} path={path}>
+    <div class="hq-workspace">
+      <header><p class="eyebrow">Settings, Security &amp; Privacy</p><h1 class="hq-title">{titles[section]}</h1></header>
+      {Object.hasOwn(feedback, result) && <p class="hq-scope-note" role="status">{feedback[result]}</p>}
+      {section === "consent" ? <div class="hq-module-grid">
+        <article class="hq-module"><h2>Public cookie preferences</h2><p>Nonessential analytics require an affirmative choice. Browser preferences do not enroll a contact in marketing.</p><a href="/">Open the public website</a></article>
+        <article class="hq-module"><h2>Promotional consent</h2><p>Purchases and waitlist participation do not grant email or SMS permission. Check current channel permission in the customer directory.</p><a href="/staff/audience">Open Customer Directory</a></article>
+      </div> : !owner ? <p class="hq-scope-note">Only the owner can access this data.</p> : section === "retention" ? <>
+        <p class="hq-platform-subtitle">Record retention schedules here. This screen does not delete records, run a retention job, or override financial recordkeeping requirements.</p>
+        {retention === null ? <p class="hq-scope-note">Retention storage is not available in this environment.</p> : <div class="hq-module-grid">
+          {retentionDatasets.map((dataset) => {
+            const policy = retention.find((item) => item.dataset === dataset);
+            return <article class="hq-module">
+              <h2>{labels[dataset]}</h2><p>{policy ? `Recorded: ${policy.retention_days} days` : "No schedule recorded."}</p>
+              <form class="form" action="/api/staff-governance" method="post">
+                <input type="hidden" name="intent" value="retention.update" />
+                <input type="hidden" name="target" value={dataset} />
+                <div class="field"><label for={`retention-${dataset}`}>Retention in days</label>
+                  <input id={`retention-${dataset}`} name="value" type="number" min="30" max="3650" required value={policy?.retention_days} /></div>
+                <button class="button" type="submit">Save schedule</button>
+              </form>
+            </article>;
+          })}
+        </div>}
+      </> : cases === null ? <p class="hq-scope-note">Privacy request storage is not available in this environment.</p> : <>
+        <p class="hq-platform-subtitle">Record a request received by the office. Verify the requester before acting. Updating a case records its status only; it does not disclose or delete any records.</p>
+        <section class="hq-module">
+          <h2>Log a request</h2>
+          <form class="form" action="/api/staff-governance" method="post">
+            <input type="hidden" name="intent" value="privacy.received" />
+            <div class="field"><label for="privacy-email">Requester email</label><input id="privacy-email" name="value" type="email" required maxlength="200" /></div>
+            <div class="field"><label for="privacy-type">Request type</label><select name="target" id="privacy-type">{privacyKinds.map((kind) => <option value={kind}>{labels[kind]}</option>)}</select></div>
+            <button type="submit" class="button">Record request</button>
+          </form>
+        </section>
+        <section class="hq-module">
+          <h2>Recent requests</h2>
+          {cases.length === 0 ? <p>No requests have been recorded.</p> : <div class="hq-table-scroll"><table class="hq-table">
+            <thead><tr><th>Requester</th><th>Type</th><th>Received (UTC)</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>{cases.map((item) => <tr>
+              <td>{item.contact_email}</td><td>{labels[item.kind]}</td><td>{item.created_at.slice(0, 10)}</td><td>{item.status}</td>
+              <td>{["received", "verified"].includes(item.status) ? <form action="/api/staff-governance" method="post">
+                <input type="hidden" name="intent" value="privacy.update" />
+                <input type="hidden" name="target" value={item.id} />
+                <input type="hidden" name="expected" value={item.status} />
+                <button name="value" value={item.status === "received" ? "verified" : "completed"}>{item.status === "received" ? "Mark identity verified" : "Mark resolved"}</button>
+                <button name="value" value="declined">Decline</button>
+              </form> : "—"}</td>
+            </tr>)}</tbody>
+          </table></div>}
+        </section>
+      </>}
+    </div>
+  </HqShell>
+</Base>

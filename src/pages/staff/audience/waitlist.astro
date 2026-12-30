@@ -1,0 +1,72 @@
+---
+export const prerender = false;
+
+import Base from "../../../layouts/Base.astro";
+import HqShell from "../../../components/HqShell.astro";
+import { isStaff } from "../../../lib/backend/staff";
+import { audienceFilters, audienceHref, hasNextAudiencePage, listAudienceWaitlist } from "../../../lib/hq/audience";
+import { eventUrl, hasReverieData, hqEvent, privateHeaders, ticketTimestamp } from "../../../lib/hq/ticket-operations";
+import { categoryLabel } from "../../../lib/ticketing/catalog.mjs";
+import { lane } from "../../../lib/ticketing/db";
+import { reverieSlug } from "../../../lib/hq/navigation.mjs";
+import "../../../styles/tickets.css";
+
+const path = "/staff/audience/waitlist";
+privateHeaders(Astro.response.headers);
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect(`/staff?${new URLSearchParams({ next: `${path}${Astro.url.search}` })}`);
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+const event = await hqEvent(Astro.url);
+const filters = audienceFilters(Astro.url);
+const data = event ? await listAudienceWaitlist(event, filters).catch(() => null) : null;
+if (!event) Astro.response.status = 404;
+---
+
+<Base hq title="Waitlist | Timeless Consortium" description="Private audience waitlists." path={path} robots="noindex, nofollow">
+  <HqShell member={member} path={path}>
+    <h1 class="hq-title">Waitlist</h1>
+    {!event ? <p role="alert">That event is not in the event registry.</p> : (
+      <div class="tk-desk">
+        <p>Launch notifications and sold-out admission requests are separate records. Neither list grants promotional email permission.</p>
+        {lane() === "sandbox" && <p class="tk-test">Sandbox shows admission waitlists only. Historical launch notifications are production records.</p>}
+        {lane() === "production" && hasReverieData(event) && (
+          <p><a href={eventUrl("/staff/subscribers", reverieSlug)}>Open legacy notification workflow and history</a></p>
+        )}
+        <form class="form tk-inline" action={path} method="get" role="search">
+          <input type="hidden" name="event" value={event} />
+          <div class="field"><label for="q">Find a signup</label><input id="q" type="search" name="q" value={filters.query} maxlength="100" placeholder="Name or email" /></div>
+          <div class="field"><label for="source">List</label><select id="source" name="source">
+            <option value="">All lists</option>
+            <option value="launch_waitlist" selected={filters.waitlist === "launch_waitlist"}>Launch notifications</option>
+            <option value="admission_waitlist" selected={filters.waitlist === "admission_waitlist"}>All admission waitlists</option>
+            <option value="ga" selected={filters.waitlist === "ga"}>General Admission</option>
+            <option value="vip" selected={filters.waitlist === "vip"}>VIP Admission</option>
+          </select></div>
+          <button class="button" type="submit">Apply filters</button>
+        </form>
+        {!data ? <p class="preview-note">The audience database is unavailable.</p> : (
+          <section aria-label="Waitlist results">
+            <p>{data.total} matching {data.total === 1 ? "signup" : "signups"}</p>
+            {data.rows.length === 0 ? <p>No signups on this page.</p> : (
+              <div class="tk-scroll">
+                <table class="hq-table">
+                  <thead><tr><th>Name</th><th>Email</th><th>List</th><th>Admission</th><th>Requested</th><th>Joined</th></tr></thead>
+                  <tbody>{data.rows.map((row) => (
+                    <tr><td>{row.name || "—"}</td><td>{row.email}</td>
+                      <td>{row.source === "launch_waitlist" ? "Launch notifications" : "Sold-out admission"}</td>
+                      <td>{row.admission ? categoryLabel(row.admission) : "—"}</td>
+                      <td>{row.quantity ?? "—"}</td><td>{ticketTimestamp(row.created_at)}</td></tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            )}
+            <nav class="tk-actions" aria-label="Waitlist pages">
+              {filters.page > 1 && <a href={audienceHref(path, event, { ...filters, source: filters.waitlist, page: filters.page - 1 })}>Previous page</a>}
+              {hasNextAudiencePage(data.total, filters.page) && <a href={audienceHref(path, event, { ...filters, source: filters.waitlist, page: filters.page + 1 })}>Next page</a>}
+            </nav>
+          </section>
+        )}
+      </div>
+    )}
+  </HqShell>
+</Base>

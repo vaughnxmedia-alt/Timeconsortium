@@ -1,20 +1,27 @@
 ---
+export const prerender = false;
+
 import Base from "../layouts/Base.astro";
 import Closing from "../components/Closing.astro";
+import EventSchema from "../components/EventSchema.astro";
 import HotelStay from "../components/HotelStay.astro";
 import TicketCta from "../components/TicketCta.astro";
 import { eveningPage, event, images, pages, site } from "../config/site";
+import { publishedEventOffers } from "../lib/seo/event-offers";
+import { money } from "../lib/ticketing/catalog.mjs";
 
 const concepts = event.concepts.filter((item) => item.image.trim());
 const recapImages = event.recap.images.filter((item) => item.src.trim());
+const offers = await publishedEventOffers();
+Astro.response.headers.set("Cache-Control", "no-store");
 ---
 
 <Base
   title={pages.event.title}
   description={pages.event.description}
   path={event.path}
-  eventSchema
 >
+  <EventSchema {offers} />
   <div class="stack">
     <section class="mast">
       <figure class="frame">
@@ -44,6 +51,9 @@ const recapImages = event.recap.images.filter((item) => item.src.trim());
         <p class="date-line">{event.dateLabel}</p>
         <p class="place">{event.placeLine}</p>
         <TicketCta note={false} />
+        {offers.length > 0 && (
+          <p>Available now: {offers.map(({ name, priceCents }) => `${name} ${money(priceCents)}`).join(" · ")} per guest.</p>
+        )}
       </div>
     </section>
 

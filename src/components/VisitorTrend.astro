@@ -1,0 +1,48 @@
+---
+import type { AnalyticsReport, VisitorTotals } from "../lib/analytics/service";
+const { report } = Astro.props as { report: AnalyticsReport };
+const values = report.visitors.state === "ready" ? report.visitors.data : null;
+const start = Date.parse(`${report.context.from}T00:00:00Z`);
+const end = Date.parse(`${report.context.to}T00:00:00Z`);
+const day = 86_400_000;
+const total = Math.round((end - start) / day) + 1;
+const series = (report: VisitorTotals | undefined, first: number) => {
+  const counts = new Map(report?.rows.filter((row) => row.dimension === "day").map((row) => [row.label, row.sessions]));
+  return Array.from({ length: total }, (_, offset) => counts.get(new Date(first + offset * day).toISOString().slice(0, 10)) ?? 0);
+};
+const current = series(values?.current, start);
+const previous = series(values?.previous, Date.parse(`${report.context.previousFrom}T00:00:00Z`));
+const max = Math.max(1, ...current, ...previous);
+const x = (index: number) => 38 + (total === 1 ? 330 : index / (total - 1) * 660);
+const y = (count: number) => 150 - count / max * 131;
+const points = (counts: number[]) => counts.map((count, index) => `${x(index)},${y(count)}`).join(" ");
+const hasData = Boolean(values && current.concat(previous).some((n) => n > 0));
+---
+{hasData && <figure class="hq-module visitor-trend">
+  <figcaption><h2>Daily visits compared</h2><p>Each line follows one period from its first day to its last. The same browser session can appear on more than one day.</p></figcaption>
+  <svg viewBox="0 0 720 170" role="img" aria-label="Daily consented visits in the selected and preceding period. Exact values are available in Historical Reports.">
+    {[0, 0.5, 1].map((step) => <line x1="38" x2="698" y1={y(max * step)} y2={y(max * step)} class="trend-axis" />)}
+    <text x="0" y={y(max) + 5}>{max}</text>
+    <text x="0" y={y(0) + 5}>0</text>
+    {total === 1 ? <>
+      <circle cx={x(0) - 6} cy={y(previous[0])} r="5" class="trend-previous" />
+      <circle cx={x(0) + 6} cy={y(current[0])} r="5" class="trend-current" />
+    </> : <>
+      <polyline points={points(previous)} class="trend-previous" />
+      <polyline points={points(current)} class="trend-current" />
+    </>}
+  </svg>
+  <p class="trend-legend"><span>Selected: {report.context.from} to {report.context.to}</span><span>Previous: {report.context.previousFrom} to {report.context.previousTo}</span></p>
+</figure>}
+
+<style>
+  .visitor-trend { margin: 0; }
+  .visitor-trend svg { display: block; width: 100%; max-height: 18rem; }
+  .trend-axis { stroke: var(--line); }
+  .visitor-trend polyline { fill: none; stroke-width: 3; vector-effect: non-scaling-stroke; }
+  .trend-current { stroke: var(--aubergine); fill: var(--aubergine); }
+  .trend-previous { stroke: #8d6a25; fill: #8d6a25; stroke-dasharray: 6 3; }
+  .trend-legend { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .trend-legend span { border-left: 4px solid var(--aubergine); padding-left: .5rem; }
+  .trend-legend span + span { border-color: #8d6a25; border-left-style: dashed; }
+</style>

@@ -1,0 +1,90 @@
+---
+export const prerender = false;
+import Base from "../../../layouts/Base.astro";
+import HqShell from "../../../components/HqShell.astro";
+import { listDeskEvents } from "../../../lib/backend/events";
+import { env } from "../../../lib/backend/env";
+import { resendConfigured } from "../../../lib/backend/mail";
+import { isStaff } from "../../../lib/backend/staff";
+import { platformDatabaseStatus } from "../../../lib/hq/governance";
+import { eventSelection, scopedHref } from "../../../lib/hq/navigation.mjs";
+import { lane, loadState } from "../../../lib/ticketing/db";
+import { squareReady } from "../../../lib/ticketing/square";
+
+const section = Astro.params.section ?? "";
+const titles: Record<string, string> = { "": "Organization Settings", events: "Events", integrations: "Platform Integrations", team: "Team", permissions: "Staff Permissions" };
+if (!Object.hasOwn(titles, section)) return Astro.redirect("/staff/settings", 302);
+const path = section ? `/staff/settings/${section}` : "/staff/settings";
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect(`/staff?next=${encodeURIComponent(path + Astro.url.search)}`);
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+if (section === "team") return Astro.rewrite("/staff/team");
+const events = section === "events" ? await listDeskEvents() : [];
+const scope = eventSelection(Astro.url, events);
+const current = (scope === "all" ? events : events.filter((item) => item.slug === scope));
+const state = (section === "events" && current.some((item) => item.builtin)) || section === "integrations" ? await loadState() : null;
+const db = section === "integrations" ? await platformDatabaseStatus() : "";
+const links = [
+  { href: "/staff/settings/events", name: "Events", help: "Event registry and existing approval workflow." },
+  { href: "/staff/settings/integrations", name: "Integrations", help: "Connection and configuration status for platform providers." },
+  { href: "/staff/settings/permissions", name: "Staff permissions", help: "Review staff roles and access scope." },
+  { href: "/staff/privacy/consent", name: "Consent", help: "Website tracking preferences and marketing permission." },
+  { href: "/staff/privacy", name: "Privacy requests", help: "Register, verify, and track incoming requests." },
+  { href: "/staff/privacy/retention", name: "Data retention", help: "Document retention schedules for each dataset." },
+  ...(member.role === "owner" ? [
+    { href: "/staff/settings/team", name: "Team", help: "Manage authenticated staff accounts." },
+    { href: "/staff/audit", name: "Audit log", help: "Review recorded administrative and ticketing changes." },
+  ] : []),
+];
+const integrations = [
+  ["Supabase", db, "Credential values are never displayed."],
+  ["Square Online Ticketing", squareReady() ? `Configured for ${lane()}` : `Not configured for ${lane()}`, state ? "Ticket settings readable. No payment attempted." : "Ticket settings unavailable."],
+  ["Resend", resendConfigured() ? "Credentials configured" : "Not configured", "No test or bulk email was sent by this check."],
+  ["Search engines", "See search integrations", "Google and Bing status is reported in Search Intelligence."],
+];
+---
+
+<Base hq title={`${titles[section]} | Timeless Consortium`} description="Private organization settings and integration status." path={path} robots="noindex, nofollow">
+  <HqShell member={member} path={path}>
+    <div class="hq-workspace">
+      <header><p class="eyebrow">Settings, Security &amp; Privacy</p><h1 class="hq-title">{titles[section]}</h1></header>
+      {section === "" && <div class="hq-module-grid">{links.map((link) =>
+        <article class="hq-module"><h2><a href={link.href}>{link.name}</a></h2><p>{link.help}</p></article>
+      )}</div>}
+      {section === "events" && <>
+        <div class="hq-module-grid">
+          {current.map((item) => <article class="hq-module">
+            <h2>{item.name}</h2><p>{item.dateLabel} · {item.venue}</p>
+            <p><a href={`/staff/events/${item.slug}`}>Event operations</a></p>
+            {item.builtin && <>
+              {state ? <dl>
+                <dt>Venue capacity</dt><dd>{state.settings.capacity_confirmed ? "Confirmed" : "Pending explicit confirmation"}</dd>
+                <dt>Ticket policies</dt><dd>{state.settings.policies_confirmed ? "Confirmed" : "Pending explicit confirmation"}</dd>
+                <dt>Tax treatment</dt><dd>{state.settings.tax_confirmed ? "Confirmed" : "Pending explicit confirmation"}</dd>
+              </dl> : <p>Ticket configuration could not be loaded.</p>}
+              <a href={scopedHref("/staff/tickets/inventory", { event: item.slug })}>Open ticket settings</a>
+            </>}
+          </article>)}
+        </div>
+        <p><a class="hq-invite" href="/staff/events">Manage event registry</a></p>
+      </>}
+      {section === "integrations" && <>
+        <div class="hq-module-grid">{integrations.map(([name, status, note]) =>
+          <article class="hq-module"><h2>{name}</h2><strong>{status}</strong><p>{note}</p></article>
+        )}</div>
+        <p><a href="/staff/seo/integrations">Search integrations</a> · <a href="/staff/marketing/email">Email operations</a></p>
+      </>}
+      {section === "permissions" && <>
+        <div class="hq-module-grid">
+          <article class="hq-module"><h2>Signed-in role</h2><p>{member.role === "owner" ? "Owner" : "Team member"}</p><p>Permissions are checked by the server, not by navigation visibility.</p></article>
+          <article class="hq-module"><h2>Owner</h2><p>Manage staff accounts and review privacy requests, retention schedules and administrative audit history.</p>
+            {member.role === "owner" && <a href="/staff/settings/team">Open staff management</a>}
+          </article>
+          <article class="hq-module"><h2>Team member</h2><p>Operational access follows the existing staff rules. Per-event staff assignments and custom roles are not configured.</p></article>
+        </div>
+        {env("STAFF_OWNER_EMAIL") && <p>Owner bootstrap is configured for this environment.</p>}
+      </>}
+    </div>
+  </HqShell>
+</Base>

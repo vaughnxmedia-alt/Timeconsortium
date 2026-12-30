@@ -7,8 +7,11 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "test": "node --test tests/catalog.test.mjs tests/database.test.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "astro check --minimumSeverity error",
+    "audit:seo": "node scripts/seo-audit.mjs",
     "test:e2e": "node tests/e2e.mjs",
+    "test:hq-browser": "node tests/hq-browser.mjs",
     "test:square": "node scripts/square-sandbox-check.mjs",
     "vercel": "node scripts/run-cli.cjs vercel",
     "supabase": "node scripts/run-cli.cjs supabase",
@@ -23,17 +26,21 @@
     "@supabase/supabase-js": "^2.109.0",
     "astro": "^5.18.2",
     "jsqr": "1.4.0",
+    "parse5": "^8.1.1",
     "qrcode": "1.5.4",
     "resend": "^6.39.0",
     "square": "^46.1.0"
   },
   "devDependencies": {
+    "@astrojs/check": "0.9.8",
+    "@playwright/test": "1.58.2",
     "@square/cli": "^0.4.56",
     "@types/qrcode": "1.5.5",
     "pg": "8.16.3",
     "resend-cli": "^2.2.1",
     "sharp": "^0.35.5",
     "supabase": "^3.4.0",
+    "typescript": "5.9.3",
     "vercel": "^66.6.0"
   }
 }

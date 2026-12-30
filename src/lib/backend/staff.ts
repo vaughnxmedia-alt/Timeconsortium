@@ -29,6 +29,7 @@ type LinkRecord = {
   id: string;
   memberId: string;
   purpose: LinkPurpose;
+  sentTo?: string;
   tokenHash: string;
   expiresAt: string;
   usedAt: string;
@@ -38,6 +39,7 @@ type LinkRecord = {
 type SessionRecord = {
   id: string;
   memberId: string;
+  verifiedEmail?: string;
   tokenHash: string;
   expiresAt: string;
   revokedAt: string;
@@ -158,6 +160,7 @@ function linkFromRow(row: Record<string, unknown>): LinkRecord {
     id: text(row.id),
     memberId: text(row.member_id),
     purpose: purpose === "verify" || purpose === "login" ? purpose : "invite",
+    sentTo: text(row.sent_to),
     tokenHash: text(row.token_hash),
     expiresAt: text(row.expires_at),
     usedAt: text(row.used_at),
@@ -169,6 +172,7 @@ function sessionFromRow(row: Record<string, unknown>): SessionRecord {
   return {
     id: text(row.id),
     memberId: text(row.member_id),
+    verifiedEmail: text(row.verified_email),
     tokenHash: text(row.token_hash),
     expiresAt: text(row.expires_at),
     revokedAt: text(row.revoked_at),
@@ -237,7 +241,7 @@ function memberRow(member: Member, names: boolean) {
   return row;
 }
 
-function linkRow(link: LinkRecord) {
+function linkRow(link: LinkRecord, emailProof: boolean) {
   return {
     id: link.id,
     member_id: link.memberId,
@@ -246,10 +250,11 @@ function linkRow(link: LinkRecord) {
     expires_at: link.expiresAt,
     used_at: link.usedAt || null,
     created_at: link.createdAt,
+    ...(emailProof ? { sent_to: link.sentTo || null } : {}),
   };
 }
 
-function sessionRow(session: SessionRecord) {
+function sessionRow(session: SessionRecord, emailProof: boolean) {
   return {
     id: session.id,
     member_id: session.memberId,
@@ -257,6 +262,7 @@ function sessionRow(session: SessionRecord) {
     expires_at: session.expiresAt,
     revoked_at: session.revokedAt || null,
     created_at: session.createdAt,
+    ...(emailProof ? { verified_email: session.verifiedEmail || null } : {}),
   };
 }
 
@@ -276,10 +282,13 @@ async function writeSupabaseDesk(client: SupabaseClient, desk: Desk) {
     const { error: deleteError } = await client.from(table).delete().in(key, remove);
     if (deleteError) throw new Error(deleteError.message);
   };
-  const { error: namesProbe } = await client.from("staff_members").select("first_name").limit(1);
+  const [{ error: namesProbe }, { error: proofProbe }] = await Promise.all([
+    client.from("staff_members").select("first_name").limit(1),
+    client.from("staff_sessions").select("verified_email").limit(1),
+  ]);
   await write("staff_members", "id", desk.members.map((member) => memberRow(member, !namesProbe)));
-  await write("staff_links", "id", desk.links.map(linkRow));
-  await write("staff_sessions", "id", desk.sessions.map(sessionRow));
+  await write("staff_links", "id", desk.links.map((link) => linkRow(link, !proofProbe)));
+  await write("staff_sessions", "id", desk.sessions.map((session) => sessionRow(session, !proofProbe)));
 }
 
 async function readDesk() {
@@ -487,6 +496,19 @@ export async function isStaff(cookies: CookieJar): Promise<StaffViewer | null> {
   }
 }
 
+// Password sign-in and "active" status do not prove control of the current
+// mailbox. Require a live session established by a link bound to that address.
+export async function verifiedStaffEmail(cookies: CookieJar, viewer: StaffViewer): Promise<string | null> {
+  const raw = cookies.get("staff_session")?.value;
+  if (!raw || !viewer.passwordSet) return null;
+  const desk = await readDesk();
+  const session = desk.sessions.find((item) => item.tokenHash === hashToken(raw));
+  if (!session || !live(session) || session.memberId !== viewer.id) return null;
+  const member = desk.members.find((item) => item.id === viewer.id);
+  return member?.status === "active" && member.passwordHash && member.email === viewer.email &&
+    session.verifiedEmail === member.email && emailOk(member.email) ? member.email : null;
+}
+
 export async function logoutStaff(cookies: CookieJar) {
   const raw = cookies.get("staff_session")?.value ?? "";
   cookies.delete("staff_session", { path: "/" });
@@ -502,7 +524,7 @@ export async function logoutStaff(cookies: CookieJar) {
   });
 }
 
-async function sendSignInLink(email: string, origin: string) {
+async function sendSignInLink(email: string, origin: string, deliver = deliverLink) {
   const token = randomBytes(32).toString("base64url");
   const prepared = await locked(async () => {
     const desk = await readDesk();
@@ -512,6 +534,7 @@ async function sendSignInLink(email: string, origin: string) {
       id: randomBytes(8).toString("hex"),
       memberId: member.id,
       purpose: "login",
+      sentTo: member.email,
       tokenHash: hashToken(token),
       expiresAt: future(LOGIN_SECONDS),
       usedAt: "",
@@ -521,16 +544,16 @@ async function sendSignInLink(email: string, origin: string) {
     return true;
   });
   if (!prepared) return false;
-  return deliverLink({ email, purpose: "login", url: `${origin}/staff/enter?token=${token}` });
+  return deliver({ email, purpose: "login", url: `${origin}/staff/enter?token=${token}` });
 }
 
-export async function requestStaffSignIn(email: string, origin: string) {
+export async function requestStaffSignIn(email: string, origin: string, deliver = deliverLink) {
   const address = email.trim().toLowerCase();
   if (!emailOk(address)) return { ok: false as const, message: "Enter a valid email address." };
   try {
-    await sendSignInLink(address, origin);
-  } catch (error) {
-    console.error("Staff sign-in could not be prepared", error instanceof Error ? error.message : "");
+    await sendSignInLink(address, origin, deliver);
+  } catch {
+    console.error("Staff sign-in could not be prepared");
   }
   return { ok: true as const };
 }
@@ -544,6 +567,7 @@ export async function openStaffEntry(token: string, cookies: CookieJar) {
     if (!link || !live(link) || (link.purpose !== "login" && link.purpose !== "verify")) return false;
     const member = desk.members.find((item) => item.id === link.memberId);
     if (!member || member.status === "revoked") return false;
+    if (link.sentTo && link.sentTo !== member.email) return false;
     if (link.purpose === "login" && member.status !== "active") return false;
     link.usedAt = new Date().toISOString();
     if (link.purpose === "verify") {
@@ -555,6 +579,7 @@ export async function openStaffEntry(token: string, cookies: CookieJar) {
     desk.sessions.push({
       id: randomBytes(8).toString("hex"),
       memberId: member.id,
+      verifiedEmail: link.sentTo || undefined,
       tokenHash: hashToken(sessionToken),
       expiresAt: future(SESSION_SECONDS),
       revokedAt: "",
@@ -810,6 +835,7 @@ export async function beginStaffVerification(token: string, origin: string) {
       id: randomBytes(8).toString("hex"),
       memberId: member.id,
       purpose: "verify",
+      sentTo: member.email,
       tokenHash: hashToken(verify),
       expiresAt: future(VERIFY_SECONDS),
       usedAt: "",
@@ -899,6 +925,11 @@ export async function updateStaffAccount(
       return { ok: false as const, message: "That email is already on the team." };
     }
     member.email = address;
+    for (const activeSession of desk.sessions) {
+      if (activeSession.memberId === member.id && activeSession.verifiedEmail !== address) {
+        activeSession.verifiedEmail = undefined;
+      }
+    }
     if (passwordChange) member.passwordHash = await hashPassword(nextPassword);
     try {
       if (parsedPhoto) await writePhoto(member.id, parsedPhoto);

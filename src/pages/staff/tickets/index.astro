@@ -6,20 +6,27 @@ import EventBar from "../../../components/EventBar.astro";
 import HqSeries from "../../../components/HqSeries.astro";
 import TicketDesk from "../../../components/TicketDesk.astro";
 import HqShell from "../../../components/HqShell.astro";
-import { listTicketOrders, ticketSummary } from "../../../lib/backend/orders";
+import { ticketSummary } from "../../../lib/backend/orders";
 import { squareConfigured } from "../../../lib/backend/square";
 import { isStaff } from "../../../lib/backend/staff";
 import { weekOf, weekStarts } from "../../../lib/backend/weeks.mjs";
+import { reverieSlug } from "../../../lib/hq/navigation.mjs";
+import { eventUrl, hasReverieData, hqEvent, loadLegacyOrders, privateHeaders } from "../../../lib/hq/ticket-operations";
+import { lane } from "../../../lib/ticketing/db";
 import { takeError } from "../../../lib/vendor/server";
 
-Astro.response.headers.set("Cache-Control", "private, no-store");
-Astro.response.headers.set("Referrer-Policy", "no-referrer");
+privateHeaders(Astro.response.headers);
 
 const member = await isStaff(Astro.cookies);
-if (!member) return Astro.redirect("/staff?next=/staff/tickets");
+if (!member) return Astro.redirect(`/staff?${new URLSearchParams({ next: `/staff/tickets${Astro.url.search}` })}`);
 if (!member.passwordSet) return Astro.redirect("/staff/password");
 
-const orders = await listTicketOrders();
+const event = await hqEvent(Astro.url);
+if (!event) Astro.response.status = 404;
+const supported = hasReverieData(event);
+const legacy = supported && lane() === "production";
+const recorded = legacy ? await loadLegacyOrders(event).catch(() => null) : [];
+const orders = recorded ?? [];
 const summary = ticketSummary(orders);
 const error = takeError(Astro.cookies);
 const squareReady = squareConfigured();
@@ -43,10 +50,24 @@ function money(cents: number) {
   robots="noindex, nofollow"
 >
   <HqShell member={member} path="/staff/tickets">
-    <EventBar current="tickets" />
     <h1 class="hq-title">Tickets</h1>
+    {!event ? <p role="alert">That event is not in the event registry.</p> : !supported ? (
+      <p class="preview-note">Ticketing is not connected for this event. No Reverie &amp; Ember data is shown.</p>
+    ) : (
+      <>
+      <EventBar current="tickets" />
+      {event === "all" && <p>Reverie &amp; Ember is currently the only event with a ticketing ledger.</p>}
+      <p>
+        <a href={eventUrl("/staff/tickets/inventory", event)}>Inventory</a> ·
+        <a href={eventUrl("/staff/tickets/orders", event)}>Orders</a> ·
+        <a href={eventUrl("/staff/tickets/attendees", event)}>Attendees</a> ·
+        <a href={eventUrl("/staff/tickets/refunds", event)}>Refunds</a>
+      </p>
       {error && <p class="form-error" role="alert">{error}</p>}
       <TicketDesk member={member} />
+      {legacy && !recorded && <p class="preview-note">Legacy order records are unavailable.</p>}
+      {legacy && recorded && (
+      <>
       <h2>Recorded orders</h2>
       {
         squareReady ? (
@@ -103,7 +124,7 @@ function money(cents: number) {
       </section>
       <section>
         <h2>Add a manual order</h2>
-        <form class="form" method="post" action="/api/staff-orders">
+        <form class="form" method="post" action={eventUrl("/api/staff-orders", reverieSlug)}>
           <div class="field">
             <label for="guest-first">First name</label>
             <input id="guest-first" name="firstName" type="text" autocomplete="given-name" maxlength="60" required />
@@ -147,5 +168,9 @@ function money(cents: number) {
           <button class="button" type="submit">Save manual order</button>
         </form>
       </section>
+      </>
+      )}
+      </>
+    )}
   </HqShell>
 </Base>

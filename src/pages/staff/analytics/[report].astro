@@ -1,0 +1,30 @@
+---
+export const prerender = false;
+
+import AnalyticsDashboard from "../../../components/AnalyticsDashboard.astro";
+import HqShell from "../../../components/HqShell.astro";
+import Base from "../../../layouts/Base.astro";
+import { resolveAnalyticsContext } from "../../../lib/analytics/service";
+import { isStaff } from "../../../lib/backend/staff";
+
+Astro.response.headers.set("Cache-Control", "private, no-store");
+Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
+
+const reports = ["visitors", "pages", "geography", "acquisition", "conversions", "reports"] as const;
+const view = reports.find((item) => item === Astro.params.report);
+const path = view ? `/staff/analytics/${view}` : "/staff/analytics";
+const member = await isStaff(Astro.cookies);
+if (!member) return Astro.redirect(`/staff?next=${encodeURIComponent(path + Astro.url.search)}`);
+if (!member.passwordSet) return Astro.redirect("/staff/password");
+
+const context = view ? await resolveAnalyticsContext(Astro.url) : { error: "That analytics report was not found." };
+if (!view) Astro.response.status = 404;
+else if ("error" in context) Astro.response.status = 400;
+const title = view ? `${view[0].toUpperCase()}${view.slice(1)}` : "Analytics";
+---
+
+<Base hq title={`${title} | Timeless Consortium`} description="Private website intelligence reports." path={path} robots="noindex, nofollow">
+  <HqShell {member} {path}>
+    <AnalyticsDashboard view={view ?? "overview"} {context} />
+  </HqShell>
+</Base>

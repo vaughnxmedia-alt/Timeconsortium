@@ -5,14 +5,21 @@ import Base from "../../../layouts/Base.astro";
 import EventBar from "../../../components/EventBar.astro";
 import HqShell from "../../../components/HqShell.astro";
 import { isStaff } from "../../../lib/backend/staff";
+import { reverieSlug } from "../../../lib/hq/navigation.mjs";
+import { eventUrl, hqEvent, privateHeaders } from "../../../lib/hq/ticket-operations";
+import { lane } from "../../../lib/ticketing/db";
 import { emailConfigured, listNoticesSent, listSubscribers, takeError } from "../../../lib/vendor/server";
 
-Astro.response.headers.set("Cache-Control", "private, no-store");
-Astro.response.headers.set("Referrer-Policy", "no-referrer");
+privateHeaders(Astro.response.headers);
 
 const member = await isStaff(Astro.cookies);
 if (!member) return Astro.redirect("/staff?next=/staff/subscribers");
 if (!member.passwordSet) return Astro.redirect("/staff/password");
+const event = Astro.url.searchParams.has("event") ? await hqEvent(Astro.url) : reverieSlug;
+if (!event) return new Response("Event not found.", { status: 404, headers: Astro.response.headers });
+if (lane() !== "production" || !["all", reverieSlug].includes(event)) {
+  return Astro.redirect(eventUrl("/staff/audience/waitlist", event));
+}
 const people = await listSubscribers();
 const notices = await listNoticesSent();
 const formError = takeError(Astro.cookies);
@@ -45,6 +52,7 @@ function countLabel(count: number, singular: string, plural: string) {
   <HqShell member={member} path="/staff/subscribers">
     <EventBar current="waitlist" />
     <h1 class="hq-title">Waitlist</h1>
+    <p><a href={eventUrl("/staff/audience/waitlist", reverieSlug)}>Open combined waitlists</a></p>
     {
       !emailConfigured() && (
         <p class="preview-note">
@@ -85,7 +93,7 @@ function countLabel(count: number, singular: string, plural: string) {
                 <section>
                   <h2>Write to the list</h2>
                   <p>Each person receives their own email from Welcome. No one sees the rest of the list.</p>
-                  <form class="form" method="post" action="/api/staff-notify">
+                  <form class="form" method="post" action={eventUrl("/api/staff-notify", reverieSlug)}>
                     <div class="field">
                       <label for="notice-subject">Subject</label>
                       <input id="notice-subject" name="subject" type="text" maxlength="140" required />

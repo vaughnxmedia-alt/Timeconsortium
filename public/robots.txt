@@ -1,4 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /staff
+Disallow: /api/
+Disallow: /tickets/checkout
+Disallow: /tickets/order/
 
-Sitemap: https://www.thomasconsortium.com/sitemap-index.xml
+Sitemap: https://www.timelessconsortium.com/sitemap-index.xml

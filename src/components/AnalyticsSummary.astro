@@ -1,0 +1,65 @@
+---
+import { analyticsHref } from "../lib/analytics/model.mjs";
+import type { AnalyticsReport } from "../lib/analytics/service";
+
+interface Props {
+  report: AnalyticsReport;
+}
+
+const { report } = Astro.props;
+const { context, visitors } = report;
+const count = new Intl.NumberFormat("en-US");
+const time = (seconds: number) => seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
+const current = visitors.state === "ready" ? visitors.data.current : null;
+const channels = current?.rows.filter((row) => row.dimension === "channel") ?? [];
+const countryNames = new Intl.DisplayNames(["en"], { type: "region", fallback: "code" });
+const countries = current?.rows.filter((row) => row.dimension === "country").slice(0, 3) ?? [];
+const indicators = [
+  { label: "Website visits", metric: "sessions", format: count.format },
+  { label: "Unique consented browsers", metric: "unique_visitors", format: count.format },
+  { label: "Returning browsers", metric: "returning_visitors", format: count.format },
+  { label: "Active sessions (30 min)", metric: "active_sessions", format: count.format },
+  { label: "Page views", metric: "views", format: count.format },
+  { label: "Active time", metric: "active_seconds", format: time },
+] as const;
+---
+
+<section class="visitor-summary" aria-label="Website traffic summary">
+  <h2>Website traffic</h2>
+  {visitors.state !== "ready" ? (
+    <p>{visitors.message}</p>
+  ) : (
+    <>
+      {!visitors.data.current.views && <p>No consented visits were recorded in this period.</p>}
+      <p>{context.from} to {context.to} · compared with {context.previousFrom} to {context.previousTo} · Chicago time</p>
+      <dl>
+        {indicators.map(({ label, metric, format }) => (
+          <div class="review-card">
+            <dt>{label}</dt>
+            <dd>{format(visitors.data.current[metric])}</dd>
+            {metric !== "active_sessions" && <dd class="visitor-previous">{format(visitors.data.previous[metric])} in the previous period</dd>}
+          </div>
+        ))}
+      </dl>
+      <p>Average active engagement per visit: {current?.sessions ? time(Math.round(current.active_seconds / current.sessions)) : "No recorded visits"}.</p>
+      {current && current.identified_sessions < current.sessions && <p>Unique and returning counts include only browsers measured with a consented browser identifier.</p>}
+      {channels.length > 0 && <p>Top sources: {channels.slice(0, 3).map((row) => `${row.label} (${count.format(row.sessions)})`).join(" · ")}.</p>}
+      {current && <p>Search referral visits: {count.format(channels.find((row) => row.label === "Organic search")?.sessions ?? 0)} · AI referral visits: {count.format(channels.find((row) => row.label === "AI assistant referral")?.sessions ?? 0)}.</p>}
+      {countries.length > 0 && <p>Top geographic markets: {countries.map((row) => `${countryNames.of(row.label) ?? row.label} (${count.format(row.sessions)})`).join(" · ")}.</p>}
+      <p>Campaign-attributed purchases are not available. <a href={analyticsHref("/staff/analytics/conversions", context)}>Conversion reporting</a></p>
+    </>
+  )}
+  <p>
+    <a href={analyticsHref("/staff/analytics/visitors", context)}>Visitor report</a>
+    {" · "}
+    <a href={analyticsHref("/staff/analytics/geography", context)}>Geography</a>
+    {" · "}
+    <a href={analyticsHref("/staff/analytics/acquisition", context)}>Acquisition</a>
+  </p>
+</section>
+
+<style>
+  .visitor-summary dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .75rem; }
+  .visitor-summary dd { margin: 0; font-size: 1.5rem; }
+  .visitor-summary .visitor-previous { font-size: .9rem; }
+</style>
