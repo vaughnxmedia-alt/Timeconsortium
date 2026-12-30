@@ -30,6 +30,8 @@ Sandbox checkout confirms payments directly with Square, so a webhook is optiona
 
 Sales open at January 1, 2027, 12:00 AM CST only when every required check passes. Otherwise the signup form stays in place.
 
+A temporary funnel preview is on so the purchase buttons and checkout can be checked before launch. Set `FUNNEL_PREVIEW` to false in `src/lib/ticketing/catalog.mjs` and set `funnel_preview` to false on the production settings row to restore the launch timer.
+
 ## Behavior notes
 
 - Reservations last 10 minutes. A payment with an unknown outcome keeps its seats until Square answers.

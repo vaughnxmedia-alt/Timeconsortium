@@ -6,6 +6,7 @@ import HotelStay from "../components/HotelStay.astro";
 import LeadDecorPartner from "../components/LeadDecorPartner.astro";
 import TicketCta from "../components/TicketCta.astro";
 import { eveningPage, event, images, pages, tickets } from "../config/site";
+import { FUNNEL_PREVIEW } from "../lib/ticketing/catalog.mjs";
 
 const heroScenes = [
   { file: "closed-doors", label: "Closed velvet doors" },
@@ -58,7 +59,7 @@ const pad = (value: number) => String(value).padStart(2, "0");
         <HomeMusic />
         <div class="launch-row">
           {
-            !placeRevealed && (
+            !placeRevealed && !FUNNEL_PREVIEW && (
               <div
                 class="launch-clock"
                 role="timer"

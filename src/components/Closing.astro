@@ -1,6 +1,7 @@
 ---
 import { event, ticketSignup, tickets } from "../config/site";
 import { sandboxTicketing } from "../lib/presentation";
+import { FUNNEL_PREVIEW } from "../lib/ticketing/catalog.mjs";
 import TicketCta from "./TicketCta.astro";
 import TicketSignup from "./TicketSignup.astro";
 
@@ -17,7 +18,7 @@ const {
   submitLabel = ticketSignup.submitLabel,
   showEyebrow = true,
 } = Astro.props;
-const showSignup = tickets.phase === "updates" && !sandboxTicketing;
+const showSignup = tickets.phase === "updates" && !sandboxTicketing && !FUNNEL_PREVIEW;
 ---
 
 <section class="close" id="tickets">

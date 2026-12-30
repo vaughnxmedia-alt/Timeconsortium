@@ -181,6 +181,8 @@ test("production stays closed until approved and launched, apart from sandbox", 
   const live = "production";
   const input = { category: "ga", quantity: 1, release: "early", unit_cents: 4000, first_name: "A", last_name: "B", email: "a@example.com", terms: "T" };
   const set = (p_input) => db.rpc("update_settings", { p_env: live, p_input, p_actor: "owner" });
+  assert.equal((await db.rpc("state", { p_env: live })).settings.funnel_preview, true);
+  await db.sql("update ticketing_settings set funnel_preview = false where environment = 'production'");
   assert.equal((await db.rpc("reserve", { p_env: live, p_input: input })).code, "closed");
   assert.equal((await set({ action: "approve" })).code, "unconfirmed");
   await set({ action: "save", venue_capacity: "220", checkout_terms: "T", refund_policy: "R", tax_treatment: "X" });

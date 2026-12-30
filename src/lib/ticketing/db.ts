@@ -31,6 +31,7 @@ export type Settings = {
   approved_by: string;
   approved_policy_version: number | null;
   policy_version: number;
+  funnel_preview: boolean;
   paused: boolean;
 };
 

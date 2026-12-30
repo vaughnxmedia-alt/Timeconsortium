@@ -2,6 +2,9 @@
 // sales gate refuses to open when the two disagree. Prices are final: nothing is added.
 
 export const LAUNCH_AT = "2027-01-01T00:00:00-06:00";
+// Temporary owner preview so the purchase funnel can be checked before launch.
+// Set this to false and turn off ticketing_settings.funnel_preview to restore the timer.
+export const FUNNEL_PREVIEW = true;
 export const HOLD_MINUTES = 10;
 export const REQUIRED_WEBHOOK_EVENTS = ["payment.created", "payment.updated", "refund.created", "refund.updated"];
 
@@ -184,8 +187,8 @@ export function settingsChecks(lane, state) {
   return checks;
 }
 
-export function salesPhase(lane, state, ready, now) {
-  const launch = lane === "production" ? Date.parse(LAUNCH_AT) : 0;
+export function salesPhase(lane, state, ready, now, preview = false) {
+  const launch = lane === "production" && !preview ? Date.parse(LAUNCH_AT) : 0;
   if (now < launch) return "upcoming";
   if (state?.settings && now >= Date.parse(state.settings.sales_close_at)) return "ended";
   return ready ? "open" : "closed";

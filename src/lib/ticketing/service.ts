@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { env } from "../backend/env";
-import { configChecks, findRelease, isCategory, salesPhase, settingsChecks } from "./catalog.mjs";
+import { FUNNEL_PREVIEW, configChecks, findRelease, isCategory, salesPhase, settingsChecks } from "./catalog.mjs";
 import { databaseConfigured, lane, loadState, orderById, orderByToken, readConfig, rpc, type Lane, type Order, type Result, type State } from "./db";
 import { emailConfigured, flushEmails, verifyResend } from "./email";
 import { TICKET_NOTE_PREFIX, charge, createRefund, findPayment, getPayment, getRefund, locationId, processingFeeCents, squareReady, verifySquare, type Outcome, type SquarePayment, type SquareRefund } from "./square";
@@ -30,7 +30,9 @@ export async function salesGate(options: { full?: boolean } = {}): Promise<Gate>
   let checks: Check[] = [...configChecks(readConfig), ...settingsChecks(current, state)];
   if (options.full || passing(checks)) checks = [...checks, ...(await liveChecks(Boolean(options.full)))];
   const now = state ? Date.parse(state.server_now) : Date.now();
-  return { lane: current, phase: salesPhase(current, state, passing(checks), now) as Gate["phase"], checks, state };
+  const preview = FUNNEL_PREVIEW && current === "production" && Boolean(state?.settings?.funnel_preview);
+  const ready = preview ? Boolean(state) : passing(checks);
+  return { lane: current, phase: salesPhase(current, state, ready, now, preview) as Gate["phase"], checks, state };
 }
 
 /** What the public may see: the current price only, with no sales or inventory figures. */

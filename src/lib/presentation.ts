@@ -6,6 +6,7 @@ import {
   ticketSignup,
   tickets,
 } from "../config/site";
+import { FUNNEL_PREVIEW } from "./ticketing/catalog.mjs";
 
 export const isPreview = import.meta.env.DEV;
 
@@ -33,7 +34,7 @@ export const sandboxTicketing =
   (isPreview && process.env.TICKETING_LOCAL_PREVIEW === "true");
 
 export function ticketView(path = "/"): TicketView {
-  if (sandboxTicketing && tickets.phase === "updates") {
+  if ((sandboxTicketing || FUNNEL_PREVIEW) && tickets.phase === "updates") {
     return { mode: "link", href: "/tickets", label: "Get Tickets" };
   }
 
