@@ -5,7 +5,7 @@ import Base from "../../layouts/Base.astro";
 import TicketMast from "../../components/TicketMast.astro";
 import TicketSignup from "../../components/TicketSignup.astro";
 import { event, ticketSignup, tickets } from "../../config/site";
-import { FUNNEL_PREVIEW, TAX_INCLUDED_NOTICE, categoryLabel, money, releaseLabel } from "../../lib/ticketing/catalog.mjs";
+import { TAX_INCLUDED_NOTICE, categoryLabel, money, releaseLabel } from "../../lib/ticketing/catalog.mjs";
 import { orderByToken } from "../../lib/ticketing/db";
 import { HOLD_COOKIE } from "../../lib/ticketing/http";
 import { publicOffers, salesGate } from "../../lib/ticketing/service";
@@ -67,9 +67,6 @@ const titles = { upcoming: "Tickets open soon", open: "Tickets", closed: "Ticket
       {
         open && settings && (
           <div data-shop data-terms={settings.checkout_terms} data-offers={JSON.stringify(offers)}>
-            {FUNNEL_PREVIEW && settings.funnel_preview && (
-              <p class="tk-banner">Funnel preview. Public ticket sales stay scheduled for January 1, 2027, at midnight Central Time.</p>
-            )}
             {activeHold && (
               <p class="tk-banner">You have a checkout in progress. <a href="/tickets/checkout">Return to checkout</a></p>
             )}
