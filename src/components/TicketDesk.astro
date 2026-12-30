@@ -70,7 +70,7 @@ const blockers = gate.checks.filter((check) => check.required && !check.ok).leng
             <input type="hidden" name="intent" value="sync" />
             <button class="button button-small" type="submit">Sync now</button>
           </form>
-          <span>Online sales: <strong>{settings.funnel_preview ? "Funnel preview" : phases[gate.phase]}</strong></span>
+          {!settings.funnel_preview && <span>Online sales: <strong>{phases[gate.phase]}</strong></span>}
         </div>
 
         <div class="hq-stats">
