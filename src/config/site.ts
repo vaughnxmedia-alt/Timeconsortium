@@ -193,8 +193,9 @@ export const eveningPage = {
   ],
   vip: {
     title: "Beyond the Ordinary",
-    intro: "VIP admission includes the full showcase, plus a curated gift bag and exclusive giveaways.",
+    intro: "VIP admission includes the full showcase, plus priority front-row seating, a curated gift bag, and exclusive giveaways.",
     items: [
+      "Priority front-row seating",
       "Curated gift bag",
       "Exclusive giveaways",
     ],
@@ -203,13 +204,14 @@ export const eveningPage = {
 
 export const admissionCompare = {
   title: "General Admission and VIP",
-  intro: "Both tickets include the showcase. VIP also includes a curated gift bag and exclusive giveaways.",
+  intro: "Both tickets include the showcase. VIP also includes priority front-row seating, a curated gift bag, and exclusive giveaways.",
   note: "",
   rows: [
     { experience: "Access to the showcase", general: "Included", vip: "Included" },
     { experience: "Tablescape installations", general: "Included", vip: "Included" },
     { experience: "Meet the Makers", general: "Included", vip: "Included" },
     { experience: "Runway presentation", general: "Included", vip: "Included" },
+    { experience: "Priority front-row seating", general: "—", vip: "Included" },
     { experience: "Curated gift bag", general: "—", vip: "Included" },
     { experience: "Exclusive giveaways", general: "—", vip: "Included" },
   ],
@@ -252,7 +254,7 @@ export const faqPage = {
     },
     {
       q: "What is the difference between General Admission and VIP?",
-      a: "Both tickets include access to the showcase, tablescape installations, meeting the Makers, and the runway presentation. VIP also includes a curated gift bag and exclusive giveaways.",
+      a: "Both tickets include access to the showcase, tablescape installations, meeting the Makers, and the runway presentation. VIP also includes priority front-row seating, a curated gift bag, and exclusive giveaways.",
     },
     {
       q: "Will food be served?",
