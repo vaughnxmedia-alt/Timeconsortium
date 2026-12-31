@@ -193,30 +193,25 @@ export const eveningPage = {
   ],
   vip: {
     title: "Beyond the Ordinary",
-    intro:
-      "VIP admission includes the full showcase. Additional VIP offerings below are proposed and will be confirmed before they are presented as included.",
+    intro: "VIP admission includes the full showcase, plus a curated gift bag and exclusive giveaways.",
     items: [
-      "Exclusive chef tasting — proposed",
-      "Curated gift bag — proposed",
-      "Exclusive giveaways — proposed",
+      "Curated gift bag",
+      "Exclusive giveaways",
     ],
   },
 };
 
 export const admissionCompare = {
   title: "General Admission and VIP",
-  intro:
-    "Both tickets include the showcase. VIP additions still in development are marked proposed and are not guaranteed until they are confirmed.",
-  note: "Culinary bites are pending confirmation for both admissions. Proposed VIP offerings will be updated here as partnerships are secured.",
+  intro: "Both tickets include the showcase. VIP also includes a curated gift bag and exclusive giveaways.",
+  note: "",
   rows: [
     { experience: "Access to the showcase", general: "Included", vip: "Included" },
     { experience: "Tablescape installations", general: "Included", vip: "Included" },
     { experience: "Meet the Makers", general: "Included", vip: "Included" },
     { experience: "Runway presentation", general: "Included", vip: "Included" },
-    { experience: "Culinary bites", general: "Pending confirmation", vip: "Pending confirmation" },
-    { experience: "Exclusive chef tasting", general: "—", vip: "Proposed" },
-    { experience: "Curated gift bag", general: "—", vip: "Proposed" },
-    { experience: "Exclusive giveaways", general: "—", vip: "Proposed" },
+    { experience: "Curated gift bag", general: "—", vip: "Included" },
+    { experience: "Exclusive giveaways", general: "—", vip: "Included" },
   ],
 };
 
@@ -257,11 +252,11 @@ export const faqPage = {
     },
     {
       q: "What is the difference between General Admission and VIP?",
-      a: "Both tickets include access to the showcase, tablescape installations, meeting the Makers, and the runway presentation. Culinary bites are pending confirmation for both. Additional VIP offerings — chef tasting, gift bag, and giveaways — are proposed and not guaranteed until confirmed.",
+      a: "Both tickets include access to the showcase, tablescape installations, meeting the Makers, and the runway presentation. VIP also includes a curated gift bag and exclusive giveaways.",
     },
     {
       q: "Will food be served?",
-      a: "Culinary bites are pending confirmation. A VIP chef tasting is proposed and is not yet confirmed. Final food details will be communicated to ticket holders.",
+      a: "Final food details will be communicated to ticket holders.",
     },
     {
       q: "What should I wear?",

@@ -127,13 +127,17 @@ Astro.response.headers.set("Cache-Control", "no-store");
           </figure>
         )
       }
-      <section class="itinerary-vip" aria-labelledby="vip-title">
-        <h3 id="vip-title">{eveningPage.vip.title}</h3>
-        <p>{eveningPage.vip.intro}</p>
-        <ul>
-          {eveningPage.vip.items.map((item) => <li>{item}</li>)}
-        </ul>
-      </section>
+      {
+        eveningPage.vip.items.length > 0 && (
+          <section class="itinerary-vip" aria-labelledby="vip-title">
+            <h3 id="vip-title">{eveningPage.vip.title}</h3>
+            <p>{eveningPage.vip.intro}</p>
+            <ul>
+              {eveningPage.vip.items.map((item) => <li>{item}</li>)}
+            </ul>
+          </section>
+        )
+      }
       <div class="itinerary-cta">
         <p class="itinerary-close">{eveningPage.ctaLead}</p>
         <TicketCta label={eveningPage.ctaLabel} />

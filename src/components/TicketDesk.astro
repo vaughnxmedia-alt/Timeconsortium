@@ -270,9 +270,9 @@ const blockers = gate.checks.filter((check) => check.required && !check.ok).leng
               )}
               <form class="form" method="post" action="/api/staff-ticketing">
                 <input type="hidden" name="intent" value="save" />
-                <p class="tk-muted">{settings.venue_name}. Proposed maximum capacity is {settings.venue_capacity ?? 250}, pending confirmation of the event layout and permitted occupancy. Paid inventory is {settings.paid_ga_inventory} General Admission and {settings.paid_vip_inventory} VIP. The remaining {settings.reserved_allocation} spaces are reserved for sponsors, complimentary guests, Makers, media, staff, and production. Ticket issuance cannot exceed the saved venue capacity.</p>
+                <p class="tk-muted">{settings.venue_name}. Maximum capacity is {settings.venue_capacity ?? 250}, based on the event layout and permitted occupancy. Paid inventory is {settings.paid_ga_inventory} General Admission and {settings.paid_vip_inventory} VIP. The remaining {settings.reserved_allocation} spaces are reserved for sponsors, complimentary guests, Makers, media, staff, and production. Ticket issuance cannot exceed the saved venue capacity.</p>
                 <div class="tk-pair">
-                  <div class="field"><label for="c-cap">Proposed venue capacity</label><input id="c-cap" name="venue_capacity" type="number" min="200" value={settings.venue_capacity ?? ""} /></div>
+                  <div class="field"><label for="c-cap">Venue capacity</label><input id="c-cap" name="venue_capacity" type="number" min="200" value={settings.venue_capacity ?? ""} /></div>
                   <div class="field"><label for="c-max">Max tickets per order</label><input id="c-max" name="max_per_order" type="number" min="1" max="20" value={settings.max_per_order} required /></div>
                 </div>
                 <div class="field"><label for="c-terms">Ticket terms</label><textarea id="c-terms" name="checkout_terms" maxlength="5000">{settings.checkout_terms}</textarea></div>

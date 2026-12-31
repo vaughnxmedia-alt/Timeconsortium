@@ -27,5 +27,5 @@ import { admissionCompare } from "../config/site";
       </tbody>
     </table>
   </div>
-  <p class="admission-note">{admissionCompare.note}</p>
+  {admissionCompare.note && <p class="admission-note">{admissionCompare.note}</p>}
 </section>
