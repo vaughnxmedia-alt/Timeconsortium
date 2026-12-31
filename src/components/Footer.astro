@@ -18,6 +18,7 @@ const path = Astro.url.pathname.replace(/\/$/, "") || "/";
   <nav class="footer-nav" aria-label="Footer">
     <a href={aboutPage.path} aria-current={path === aboutPage.path ? "page" : undefined}>{aboutPage.label}</a>
     <a href={event.path}>{event.name}</a>
+    <a href="/faq" aria-current={path === "/faq" ? "page" : undefined}>FAQ</a>
     <a href="/vendor-hub" aria-current={path === "/vendor-hub" || path.startsWith("/vendor-hub/") ? "page" : undefined}>
       {vendor.navLabel}
     </a>

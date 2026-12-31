@@ -77,6 +77,8 @@ try {
   await choices.getByRole("button", { name: "Customize Preferences" }).click();
   await choices.getByLabel("Allow optional analytics").check();
   await choices.getByRole("button", { name: "Save Preferences" }).click();
+  assert.equal((await context.cookies()).find(({ name }) => name === "tc_analytics_choice_v1")?.value, "deny");
+  await choices.getByRole("button", { name: "Accept All" }).click();
   assert.equal((await context.cookies()).find(({ name }) => name === "tc_analytics_choice_v1")?.value, "allow");
   assert.deepEqual(errors, []);
   console.log(`HQ browser checks passed: ${routes.size} staff routes, deep-link login, search, event isolation, mobile navigation, and consent.`);

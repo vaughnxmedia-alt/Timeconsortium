@@ -33,7 +33,7 @@ const result = Astro.url.searchParams.get("result") ?? "";
       <header><p class="eyebrow">Settings, Security &amp; Privacy</p><h1 class="hq-title">{titles[section]}</h1></header>
       {Object.hasOwn(feedback, result) && <p class="hq-scope-note" role="status">{feedback[result]}</p>}
       {section === "consent" ? <div class="hq-module-grid">
-        <article class="hq-module"><h2>Public cookie preferences</h2><p>Nonessential analytics require an affirmative choice. Browser preferences do not enroll a contact in marketing.</p><a href="/">Open the public website</a></article>
+        <article class="hq-module"><h2>Public cookie preferences</h2><p>Nonessential analytics stay off until a visitor chooses Accept All. Browser preferences do not enroll a contact in marketing.</p><a href="/">Open the public website</a></article>
         <article class="hq-module"><h2>Promotional consent</h2><p>Purchases and waitlist participation do not grant email or SMS permission. Check current channel permission in the customer directory.</p><a href="/staff/audience">Open Customer Directory</a></article>
       </div> : !owner ? <p class="hq-scope-note">Only the owner can access this data.</p> : section === "retention" ? <>
         <p class="hq-platform-subtitle">Record retention schedules here. This screen does not delete records, run a retention job, or override financial recordkeeping requirements.</p>

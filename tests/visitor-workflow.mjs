@@ -106,10 +106,13 @@ try {
   assert.equal((await context.cookies()).find(({ name }) => name === CONSENT_COOKIE).value, "deny");
   assert.ok(!(await context.cookies()).some(({ name }) => name === SESSION_COOKIE || name === VISITOR_COOKIE));
   await page.getByRole("button", { name: "Cookie preferences" }).click();
-  const initial = page.waitForResponse((response) => response.url().endsWith("/api/visitor-intelligence") && response.status() === 200);
   await page.getByRole("button", { name: "Customize Preferences" }).click();
   await page.getByRole("checkbox", { name: "Allow optional analytics" }).check();
   await page.getByRole("button", { name: "Save Preferences" }).click();
+  assert.equal(visits.length, 0);
+  assert.equal((await context.cookies()).find(({ name }) => name === CONSENT_COOKIE).value, "deny");
+  const initial = page.waitForResponse((response) => response.url().endsWith("/api/visitor-intelligence") && response.status() === 200);
+  await page.getByRole("button", { name: "Accept All" }).click();
   await initial;
   await page.waitForFunction((name) => document.cookie.includes(`${name}=`), SESSION_COOKIE);
   assert.equal(visits[0].campaign, "preview_test");

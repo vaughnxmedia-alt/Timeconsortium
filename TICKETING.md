@@ -1,6 +1,6 @@
 # Reverie & Ember ticketing
 
-Online checkout lives at `/tickets`. Staff manage sales at `/staff/tickets` and scan guests in at `/staff/tickets/check-in`.
+Online checkout lives at `/tickets`. Staff manage sales at `/staff/tickets` and scan guests in at `/staff/tickets/check-in`. On a phone, Start camera asks for camera permission. On a laptop, Start camera asks for a phone number and creates a short-lived scanner link at `/staff/tickets/check-in/scan`. Automatic texting uses Twilio when `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` are set; otherwise the desk shows the link and a Messages compose action. A successful scan turns the result green and marks the guest checked in.
 
 The [staff portal architecture](docs/staff-portal-architecture.md) places both routes in Ticketing & Audience Management alongside pricing, orders, attendees, the customer directory, waitlists, and segments. The proposed Settings department will own event configuration and approvals. Until those screens are implemented, use the existing `/staff/tickets` workflow below. Future audience and marketing views link to the same customer and consent records; they do not own separate contact lists or ticket ledgers.
 

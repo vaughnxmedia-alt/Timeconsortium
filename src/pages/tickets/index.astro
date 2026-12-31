@@ -2,6 +2,7 @@
 export const prerender = false;
 
 import Base from "../../layouts/Base.astro";
+import ExperienceCompare from "../../components/ExperienceCompare.astro";
 import TicketMast from "../../components/TicketMast.astro";
 import TicketSignup from "../../components/TicketSignup.astro";
 import { event, ticketSignup, tickets } from "../../config/site";
@@ -30,6 +31,7 @@ const titles = { upcoming: "Tickets open soon", open: "Tickets", closed: "Ticket
   <TicketMast title={titles[gate.phase]} showPlace={gate.phase !== "upcoming"} step={open && anyAvailable ? 1 : 0} />
   <div class="page-body tk-body">
     <div class="page-body-inner tk-inner">
+      <ExperienceCompare />
       {
         gate.phase === "upcoming" && (
           <div class="tk-narrow">

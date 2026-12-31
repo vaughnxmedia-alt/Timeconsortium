@@ -397,6 +397,11 @@
   color: #1f5c3a;
   font-weight: 600;
 }
+.tk-phone-link { margin-top: 1rem; max-width: 24rem; }
+.tk-link-status { margin-top: 0.75rem; }
+.tk-result.tk-ok {
+  background: #e5f4ea;
+}
 .tk-bad {
   color: var(--oxblood);
   font-weight: 600;

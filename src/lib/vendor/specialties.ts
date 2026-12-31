@@ -66,7 +66,9 @@ export type DirectoryProfile = {
   specialtyGroup: string;
   specialtyLabel: string;
   summary: string;
+  biography: string;
   portfolio: string;
+  website: string;
   logoUrl: string;
   sample?: boolean;
 };
@@ -80,7 +82,10 @@ export const previewProfiles: DirectoryProfile[] = [
     specialtyGroup: "design-decor",
     specialtyLabel: "Rentals & Linens",
     summary: "Ivory linens, tabletop pieces, and lounge seating prepared for the evening’s tablescapes.",
+    biography:
+      "Brooks Tables is a sample profile used to preview how a confirmed Maker page will present the business, specialty, and portfolio.",
     portfolio: "https://example.com/brooks-tables",
+    website: "https://example.com/brooks-tables",
     logoUrl: makersLogoPlaceholder,
     sample: true,
   },
@@ -89,8 +94,11 @@ export const previewProfiles: DirectoryProfile[] = [
     businessName: "Cole Atelier",
     specialtyGroup: "design-decor",
     specialtyLabel: "Floral Design",
-    summary: "Candlelit floral installations shaped for the garden room and the runway after dark.",
+    summary: "Candlelit floral installations shaped for the showcase room and the runway.",
+    biography:
+      "Cole Atelier is a sample profile used to preview a confirmed Maker page.",
     portfolio: "https://example.com/cole-atelier",
+    website: "https://example.com/cole-atelier",
     logoUrl: makersLogoPlaceholder,
     sample: true,
   },
@@ -100,7 +108,10 @@ export const previewProfiles: DirectoryProfile[] = [
     specialtyGroup: "fashion-beauty",
     specialtyLabel: "Bridal Fashion",
     summary: "Bridal gowns and eveningwear fitted for the romantics and the guests who dress for the night.",
+    biography:
+      "Marlowe House is a sample profile used to preview a confirmed Maker page.",
     portfolio: "https://example.com/marlowe-house",
+    website: "https://example.com/marlowe-house",
     logoUrl: makersLogoPlaceholder,
     sample: true,
   },
@@ -110,7 +121,10 @@ export const previewProfiles: DirectoryProfile[] = [
     specialtyGroup: "food-beverage",
     specialtyLabel: "Catering",
     summary: "Seasonal hors d’oeuvres and dessert carts that stay with the candlelit course of the evening.",
+    biography:
+      "Sable & Salt is a sample profile used to preview a confirmed Maker page.",
     portfolio: "https://example.com/sable-salt",
+    website: "https://example.com/sable-salt",
     logoUrl: makersLogoPlaceholder,
     sample: true,
   },
@@ -120,7 +134,10 @@ export const previewProfiles: DirectoryProfile[] = [
     specialtyGroup: "photo-film",
     specialtyLabel: "Photography",
     summary: "Wedding and event photography that follows the arrival, the room, and the runway after dark.",
+    biography:
+      "Vale & Vow is a sample profile used to preview a confirmed Maker page.",
     portfolio: "https://example.com/vale-vow",
+    website: "https://example.com/vale-vow",
     logoUrl: makersLogoPlaceholder,
     sample: true,
   },
@@ -130,7 +147,10 @@ export const previewProfiles: DirectoryProfile[] = [
     specialtyGroup: "entertainment",
     specialtyLabel: "Live Music",
     summary: "A string ensemble for the welcome, the ceremony pause, and the first turn of the evening.",
+    biography:
+      "Ember String Quartet is a sample profile used to preview a confirmed Maker page.",
     portfolio: "https://example.com/ember-string",
+    website: "https://example.com/ember-string",
     logoUrl: makersLogoPlaceholder,
     sample: true,
   },
@@ -140,7 +160,10 @@ export const previewProfiles: DirectoryProfile[] = [
     specialtyGroup: "stationery-gifts",
     specialtyLabel: "Stationery & Signage",
     summary: "Invitations, seating charts, and day-of stationery printed for the Beaumont evening.",
+    biography:
+      "June Letterpress is a sample profile used to preview a confirmed Maker page.",
     portfolio: "https://example.com/june-letterpress",
+    website: "https://example.com/june-letterpress",
     logoUrl: makersLogoPlaceholder,
     sample: true,
   },
@@ -149,8 +172,11 @@ export const previewProfiles: DirectoryProfile[] = [
     businessName: "Carriage Lane Concierge",
     specialtyGroup: "ceremony-hospitality",
     specialtyLabel: "Guest Concierge",
-    summary: "Guest arrival support, coat check, and chaperoned transitions through the gardens.",
+    summary: "Guest arrival support, coat check, and chaperoned transitions through the venue.",
+    biography:
+      "Carriage Lane Concierge is a sample profile used to preview a confirmed Maker page.",
     portfolio: "https://example.com/carriage-lane",
+    website: "https://example.com/carriage-lane",
     logoUrl: makersLogoPlaceholder,
     sample: true,
   },
@@ -160,7 +186,10 @@ export const previewProfiles: DirectoryProfile[] = [
     specialtyGroup: "production",
     specialtyLabel: "Audiovisual Production",
     summary: "Sound, projection, and runway lighting for the staged moments of the night.",
+    biography:
+      "Signal House AV is a sample profile used to preview a confirmed Maker page.",
     portfolio: "https://example.com/signal-house",
+    website: "https://example.com/signal-house",
     logoUrl: makersLogoPlaceholder,
     sample: true,
   },

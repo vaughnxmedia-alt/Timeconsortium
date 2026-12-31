@@ -39,6 +39,9 @@ const eventCurrent = path === event.path ? "page" : undefined;
             <li>
               <a href={event.path} aria-current={eventCurrent}>{event.name}</a>
             </li>
+            <li>
+              <a href="/faq">FAQ</a>
+            </li>
           </ul>
         </li>
         <li><a href="/vendor-hub" aria-current={vendorCurrent}>{vendor.navLabel}</a></li>

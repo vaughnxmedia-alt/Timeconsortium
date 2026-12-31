@@ -3,22 +3,24 @@ import { isPreview, ticketView } from "../lib/presentation";
 
 interface Props {
   note?: boolean;
+  label?: string;
 }
 
-const { note = true } = Astro.props;
+const { note = true, label } = Astro.props;
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 const ticket = ticketView(path);
+const buttonLabel = label?.trim() || ticket.label;
 ---
 
 {
   ticket.mode === "link" || ticket.mode === "signup" ? (
     <a class="button" href={ticket.href} data-ticket-cta={ticket.mode === "signup" ? "" : undefined}>
-      {ticket.label}
+      {buttonLabel}
     </a>
   ) : isPreview ? (
     <div class="ticket-pending">
       <button class="button" type="button" aria-disabled="true">
-        {ticket.label}
+        {buttonLabel}
       </button>
       {note && <p class="preview-note">{ticket.previewNote}</p>}
     </div>

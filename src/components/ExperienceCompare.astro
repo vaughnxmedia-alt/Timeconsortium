@@ -1,0 +1,31 @@
+---
+import { admissionCompare } from "../config/site";
+---
+
+<section class="admission-compare" id="admissions" aria-labelledby="admissions-title">
+  <h2 id="admissions-title">{admissionCompare.title}</h2>
+  <p>{admissionCompare.intro}</p>
+  <div class="admission-table-wrap">
+    <table class="admission-table">
+      <thead>
+        <tr>
+          <th scope="col">Experience</th>
+          <th scope="col">General</th>
+          <th scope="col">VIP</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          admissionCompare.rows.map((row) => (
+            <tr>
+              <th scope="row">{row.experience}</th>
+              <td>{row.general}</td>
+              <td>{row.vip}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+  <p class="admission-note">{admissionCompare.note}</p>
+</section>

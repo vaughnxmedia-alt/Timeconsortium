@@ -105,18 +105,16 @@ const heading = directory.preview ? vendor.previewTitle : vendor.selectedTitle;
                       }
                     </div>
                     <div class="vendor-card-copy">
-                      <h3>{profile.businessName}</h3>
+                      <h3>
+                        <a href={`/vendor-hub/${profile.id}`}>{profile.businessName}</a>
+                      </h3>
                       <p class="vendor-specialty">{profile.specialtyLabel}</p>
                       <p>{profile.summary}</p>
-                      {
-                        profile.portfolio && (
-                          <p>
-                            <a class="text-link" href={profile.portfolio}>
-                              View portfolio
-                            </a>
-                          </p>
-                        )
-                      }
+                      <p>
+                        <a class="text-link" href={`/vendor-hub/${profile.id}`}>
+                          View profile
+                        </a>
+                      </p>
                     </div>
                   </li>
                 ))}

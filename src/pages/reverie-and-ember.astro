@@ -4,14 +4,14 @@ export const prerender = false;
 import Base from "../layouts/Base.astro";
 import Closing from "../components/Closing.astro";
 import EventSchema from "../components/EventSchema.astro";
+import ExperienceCompare from "../components/ExperienceCompare.astro";
 import HotelStay from "../components/HotelStay.astro";
 import TicketCta from "../components/TicketCta.astro";
-import { eveningPage, event, images, pages, site } from "../config/site";
+import { eveningPage, event, faqPage, images, pages, site } from "../config/site";
 import { publishedEventOffers } from "../lib/seo/event-offers";
 import { money } from "../lib/ticketing/catalog.mjs";
 
 const concepts = event.concepts.filter((item) => item.image.trim());
-const recapImages = event.recap.images.filter((item) => item.src.trim());
 const offers = await publishedEventOffers();
 Astro.response.headers.set("Cache-Control", "no-store");
 ---
@@ -50,6 +50,7 @@ Astro.response.headers.set("Cache-Control", "no-store");
         <hr class="rule" />
         <p class="date-line">{event.dateLabel}</p>
         <p class="place">{event.placeLine}</p>
+        <p>{event.audience}</p>
         <TicketCta note={false} />
         {offers.length > 0 && (
           <p>Available now: {offers.map(({ name, priceCents }) => `${name} ${money(priceCents)}`).join(" · ")} per guest.</p>
@@ -93,12 +94,12 @@ Astro.response.headers.set("Cache-Control", "no-store");
         <p class="eyebrow">{event.name}</p>
         <h2 id="itinerary-title">{eveningPage.title}</h2>
         <hr class="rule rule-ink" />
+        <p class="itinerary-lede">{eveningPage.lede}</p>
         <p>{eveningPage.intro}</p>
       </div>
     </section>
 
     <section class="itinerary" id="itinerary" aria-labelledby="itinerary-title">
-      <p class="itinerary-note">{eveningPage.note}</p>
       <ol class="itinerary-list">
         {
           eveningPage.itinerary.map((item) => (
@@ -126,10 +127,25 @@ Astro.response.headers.set("Cache-Control", "no-store");
           </figure>
         )
       }
+      <section class="itinerary-vip" aria-labelledby="vip-title">
+        <h3 id="vip-title">{eveningPage.vip.title}</h3>
+        <p>{eveningPage.vip.intro}</p>
+        <ul>
+          {eveningPage.vip.items.map((item) => <li>{item}</li>)}
+        </ul>
+      </section>
       <div class="itinerary-cta">
-        <TicketCta />
+        <p class="itinerary-close">{eveningPage.ctaLead}</p>
+        <TicketCta label={eveningPage.ctaLabel} />
+        <p class="itinerary-note">{eveningPage.note}</p>
       </div>
     </section>
+
+    <ExperienceCompare />
+
+    <p>
+      <a class="text-link" href={faqPage.path}>Read the FAQ</a>
+    </p>
 
     {
       concepts.length > 0 && (
@@ -151,38 +167,6 @@ Astro.response.headers.set("Cache-Control", "no-store");
     }
 
     <HotelStay layout="split" />
-
-    <section class="recap" id="recap">
-      <p class="eyebrow">After the evening</p>
-      <h2>Recap</h2>
-      {
-        event.recap.ready && event.recap.intro ? (
-          <p>{event.recap.intro}</p>
-        ) : (
-          <p>{event.recapPending}</p>
-        )
-      }
-      {
-        event.recap.ready && recapImages.length > 0 && (
-          <ul class="recap-grid">
-            {recapImages.map((image) => (
-              <li>
-                <figure class="frame">
-                  <img
-                    src={image.src}
-                    alt={image.alt}
-                    width={image.width}
-                    height={image.height}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </figure>
-              </li>
-            ))}
-          </ul>
-        )
-      }
-    </section>
   </div>
   <Closing />
 </Base>

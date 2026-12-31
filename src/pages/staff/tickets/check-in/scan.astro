@@ -1,0 +1,153 @@
+---
+export const prerender = false;
+
+import "../../../../styles/tickets.css";
+import Base from "../../../../layouts/Base.astro";
+import { lookupScanSession } from "../../../../lib/hq/checkin-scan";
+import { scanTokenPattern } from "../../../../lib/hq/scan-link.mjs";
+import { privateHeaders } from "../../../../lib/hq/ticket-operations";
+import { lane } from "../../../../lib/ticketing/db";
+
+privateHeaders(Astro.response.headers);
+const token = Astro.url.searchParams.get("token") ?? "";
+const session = scanTokenPattern.test(token) ? await lookupScanSession(token).catch(() => null) : null;
+if (!session) Astro.response.status = 404;
+---
+
+<Base hq title="Scan tickets | Timeless Consortium" description="Private phone scanner for guest check-in." path="/staff/tickets/check-in/scan" robots="noindex, nofollow">
+  <div class="tk-desk tk-phone-scan">
+    {lane() === "sandbox" && <p class="tk-test">Sandbox check-in. Only test tickets work here.</p>}
+    {!session ? (
+      <div class="hq-panel">
+        <h1 class="hq-title">Scanner link expired</h1>
+        <p>Ask the check-in desk to send a new camera link.</p>
+      </div>
+    ) : (
+      <div class="hq-panel tk-scan" data-scan-token={token}>
+        <h1 class="hq-title">Scan a ticket</h1>
+        <p>Allow camera access, then hold the guest QR code in view.</p>
+        <div class="tk-actions">
+          <button class="button tk-primary" type="button" data-scan>Start camera</button>
+        </div>
+        <video playsinline muted hidden aria-label="Camera preview"></video>
+        <div class="tk-result" role="status" aria-live="assertive" data-result hidden>
+          <h2></h2>
+          <p data-who></p>
+          <p data-what></p>
+        </div>
+      </div>
+    )}
+  </div>
+</Base>
+
+{session && (
+  <script>
+    import { categoryLabel } from "../../../../lib/ticketing/catalog.mjs";
+
+    const token = document.querySelector<HTMLElement>("[data-scan-token]")?.dataset.scanToken ?? "";
+    const result = document.querySelector<HTMLElement>("[data-result]");
+    const scan = document.querySelector<HTMLButtonElement>("[data-scan]");
+    const video = document.querySelector<HTMLVideoElement>("video");
+    const titles = {
+      checked_in: "Welcome in",
+      duplicate: "Already checked in",
+      void: "Ticket cancelled",
+      refund_pending: "Refund in progress",
+      invalid: "Ticket not recognized",
+    };
+    let busy = false;
+    let stream = null;
+
+    function show(ok, title, who = "", what = "") {
+      if (!result) return;
+      result.hidden = false;
+      result.className = `tk-result ${ok ? "tk-ok" : "tk-bad"}`;
+      result.querySelector("h2")!.textContent = title;
+      result.querySelector("[data-who]")!.textContent = who;
+      result.querySelector("[data-what]")!.textContent = what;
+    }
+
+    async function admit(code) {
+      if (busy) return;
+      busy = true;
+      try {
+        const response = await fetch("/api/staff-checkin?event=reverie-and-ember", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code, token }),
+        });
+        const data = await response.json();
+        if (!data.ok) return show(false, "Could not check in", data.message ?? "Try again.");
+        const ok = data.result === "checked_in";
+        const at = data.checked_in_at ? new Date(data.checked_in_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
+        show(
+          ok,
+          titles[data.result] ?? "Ticket not recognized",
+          data.guest ? `${data.guest}${data.organization ? ` · ${data.organization}` : ""}` : "Check the code and try again.",
+          data.guest ? `${categoryLabel(data.category)} · Ticket ${data.position} of ${data.quantity} · ${data.reference}${data.result === "duplicate" ? ` · Scanned at ${at}` : ""}` : "",
+        );
+        navigator.vibrate?.(ok ? 80 : [80, 60, 80]);
+      } catch {
+        show(false, "Could not check in", "Check the connection and try again.");
+      } finally {
+        busy = false;
+      }
+    }
+
+    function stop() {
+      stream?.getTracks().forEach((track) => track.stop());
+      stream = null;
+      if (video) video.hidden = true;
+      if (scan) scan.textContent = "Start camera";
+    }
+
+    async function startCamera() {
+      if (stream) return stop();
+      if (!video) return;
+      try {
+        const { default: jsQR } = await import("jsqr");
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        video.srcObject = stream;
+        video.hidden = false;
+        await video.play();
+        if (scan) scan.textContent = "Stop camera";
+        const canvas = document.createElement("canvas");
+        const context = canvas.getContext("2d", { willReadFrequently: true })!;
+        let last = "";
+        let lastAt = 0;
+        const frame = async () => {
+          if (!stream) return;
+          if (video.videoWidth && !busy) {
+            const scale = Math.min(1, 640 / video.videoWidth);
+            canvas.width = video.videoWidth * scale;
+            canvas.height = video.videoHeight * scale;
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const image = context.getImageData(0, 0, canvas.width, canvas.height);
+            const found = jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" });
+            if (found?.data) {
+              if (found.data !== last || Date.now() - lastAt > 3000) {
+                last = found.data;
+                await admit(found.data);
+              }
+              lastAt = Date.now();
+            }
+          }
+          window.setTimeout(frame, 150);
+        };
+        frame();
+      } catch {
+        stop();
+        show(false, "Camera permission needed", "Allow camera access on this phone, then tap Start camera.");
+      }
+    }
+
+    scan?.addEventListener("click", startCamera);
+    window.addEventListener("pagehide", stop);
+    startCamera();
+  </script>
+)}
+
+<style>
+  .tk-phone-scan { max-width: 36rem; margin: 0 auto; padding: 1.25rem; }
+  .tk-phone-scan .tk-result.tk-ok { background: #e5f4ea; }
+</style>

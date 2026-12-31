@@ -6,8 +6,8 @@
  * - phase "updates": buttons say “Join the List” and open the ticket-release
  *   signup form. RESEND_API_KEY, RESEND_FROM_WELCOME, and RESEND_FROM_OFFICE
  *   must be set; success shows only after Resend accepts the signup email.
- * - Once online sales open at launchAt, buttons switch to “Get Tickets” and
- *   link to /tickets. Sales open only after the owner approves the settings in
+ * - Once online sales open at launchAt, buttons switch to “Reserve Your Place” and
+ *   link to /tickets. Checkout pages keep straightforward purchase language. Sales open only after the owner approves the settings in
  *   /staff/tickets and TICKETS_SALES_APPROVED=true is set in Vercel.
  * - Prices and inventory live in src/lib/ticketing/catalog.mjs.
  *
@@ -84,7 +84,7 @@ export const site = {
 export const event = {
   name: "Reverie & Ember",
   path: "/reverie-and-ember",
-  tagline: "An evening for the romantics and those who never pass up a reason to dress up.",
+  tagline: "A wedding and event experience for people who care how a celebration feels.",
   kicker: "A wedding & event experience",
   dateLabel: "Saturday, March 20, 2027",
   dateISO: "2027-03-20",
@@ -95,18 +95,18 @@ export const event = {
   placeLine: "Beaumont Botanical Gardens · Beaumont, Texas",
   /** Homepage identity line only. Midnight Central Time, New Year 2027, reveals the venue. */
   placeRevealAt: "2027-01-01T00:00:00-06:00",
-  eveningTitle: "One evening in Beaumont.",
+  eveningTitle: "One afternoon in Beaumont.",
   eveningParagraphs: [
     "Find inspiration for your wedding or next celebration in candlelit tablescapes, sculptural florals, and the work of local event designers.",
     "Then take your seat for a runway of bridal fashion and eveningwear.",
   ],
-  lede: "Reverie & Ember is a wedding and event experience at Beaumont Botanical Gardens in Beaumont, Texas, on Saturday, March 20, 2027. Timeless Consortium presents the evening in partnership with JahKnowsPR Firm LLC.",
+  lede: "Reverie & Ember is a wedding and event experience at Beaumont Botanical Gardens in Beaumont, Texas, on Saturday, March 20, 2027. Timeless Consortium presents the day in partnership with JahKnowsPR Firm LLC.",
   audience:
-    "Couples, guests, and wedding and event planners share the room. Planners are invited as guests. Wedding and event design carries the same weight as bridal fashion and eveningwear, from the candlelit tablescapes to the runway after dark.",
+    "The room is for engaged couples, event planners, fashion enthusiasts, creative professionals, people planning milestone celebrations, and anyone who appreciates design and a well-made gathering. You do not need to be planning a wedding to attend.",
   sequence: [
     {
       title: "Arrival",
-      text: "The evening begins with guests arriving together, already dressed for it. Eveningwear is part of the night from the first step through the garden.",
+      text: "The day begins with guests arriving together, already dressed for it. Eveningwear is part of the afternoon from the first step inside.",
     },
     {
       title: "The room",
@@ -117,8 +117,8 @@ export const event = {
       text: "Take a seat for a runway of bridal fashion and eveningwear. It is for the couple, the partygoer, and the planner watching how a look moves.",
     },
   ],
-  closingHeading: "Get dressed for one evening in Beaumont.",
-  recapPending: "Photographs and notes from the evening will be gathered here.",
+  closingHeading: "Reserve your place in the room.",
+  recapPending: "Photographs and notes from the event will be gathered here after the day.",
   recap: {
     ready: false,
     intro: "",
@@ -153,40 +153,143 @@ export const event = {
 /** Guest itinerary, shown on the Reverie & Ember page. /the-evening redirects there. */
 export const eveningPage = {
   path: "/reverie-and-ember#itinerary",
-  navLabel: "The Evening",
-  title: "The Evening",
-  intro:
-    "A clear look at how Reverie & Ember unfolds — from the first arrival through the garden to the runway after dark.",
-  note: "Times are approximate and will be confirmed for ticket holders as the evening approaches.",
-  homeTeaserTitle: "Follow the night.",
+  navLabel: "The Day",
+  title: "The Day",
+  lede: "Come curious. Leave inspired.",
+  intro: "Here is a glimpse into what awaits you.",
+  note: "Times are approximate. Final event details will be communicated to ticket holders.",
+  homeTeaserTitle: "Follow the day.",
   homeTeaser:
-    "Arrival, the candlelit room, and the runway after dark — see how the evening moves.",
-  homeTeaserLink: "View the itinerary",
+    "Arrival, the grand reveal, and the runway — see how the day unfolds.",
+  homeTeaserLink: "View The Day",
+  ctaLead: "Some invitations change everything.",
+  ctaLabel: "Reserve Your Place",
   itinerary: [
     {
-      time: "6:00 PM",
-      title: "Arrival",
-      text: "Guests gather at Beaumont Botanical Gardens, already dressed for the night. Candlelight and eveningwear set the tone from the first step in.",
+      time: "1:00 PM",
+      title: "The Arrival",
+      text: "Your experience begins on arrival. Take in the surroundings, capture a few moments, and ease into an afternoon of creativity and discovery.",
     },
     {
-      time: "6:30 PM",
-      title: "Welcome & the room",
-      text: "Move into the celebration: candlelit tablescapes, sculptural florals, and the work of local designers shaping the space for the evening ahead.",
+      time: "1:30 PM",
+      title: "The Grand Reveal",
+      text: "Step inside a transformed space where candlelight, artistry, and thoughtfully curated tablescapes come together. Each table tells a different story, brought to life by a different Maker.",
     },
     {
-      time: "7:15 PM",
-      title: "Tables & conversation",
-      text: "Settle into the room. Couples, guests, and planners share the table as the décor and hospitality of Reverie & Ember come into full view.",
+      time: "2:15 PM",
+      title: "The Art of Celebration",
+      text: "Discover the people behind the details. Explore culinary bites, connect with our Makers, exchange ideas, and find inspiration for life's most meaningful celebrations.",
     },
     {
-      time: "8:00 PM",
-      title: "The runway after dark",
-      text: "Take a seat for bridal fashion and eveningwear. A look at how the clothes move — for the couple, the partygoer, and the planner watching closely.",
+      time: "3:00 PM",
+      title: "The Runway",
+      text: "Fashion takes center stage. Experience bridal fashion and eveningwear up close, where craftsmanship, movement, and personal expression meet.",
     },
     {
-      time: "9:00 PM",
-      title: "After the runway",
-      text: "The night continues in the room — lingering conversation, last looks at the setting, and time to stay a little longer before the evening closes.",
+      time: "4:00 PM",
+      title: "The Afterglow",
+      text: "Linger a little longer. Revisit your favorite tablescape, connect with the Makers who inspired you, and begin imagining your own celebration.",
+    },
+  ],
+  vip: {
+    title: "Beyond the Ordinary",
+    intro:
+      "VIP admission includes the full showcase. Additional VIP offerings below are proposed and will be confirmed before they are presented as included.",
+    items: [
+      "Exclusive chef tasting — proposed",
+      "Curated gift bag — proposed",
+      "Exclusive giveaways — proposed",
+    ],
+  },
+};
+
+export const admissionCompare = {
+  title: "General Admission and VIP",
+  intro:
+    "Both tickets include the showcase. VIP additions still in development are marked proposed and are not guaranteed until they are confirmed.",
+  note: "Culinary bites are pending confirmation for both admissions. Proposed VIP offerings will be updated here as partnerships are secured.",
+  rows: [
+    { experience: "Access to the showcase", general: "Included", vip: "Included" },
+    { experience: "Tablescape installations", general: "Included", vip: "Included" },
+    { experience: "Meet the Makers", general: "Included", vip: "Included" },
+    { experience: "Runway presentation", general: "Included", vip: "Included" },
+    { experience: "Culinary bites", general: "Pending confirmation", vip: "Pending confirmation" },
+    { experience: "Exclusive chef tasting", general: "—", vip: "Proposed" },
+    { experience: "Curated gift bag", general: "—", vip: "Proposed" },
+    { experience: "Exclusive giveaways", general: "—", vip: "Proposed" },
+  ],
+};
+
+export const travelPage = {
+  eyebrow: "Traveling in",
+  heading: "Plan Your Stay",
+  address: "6088 Babe Zaharias Dr, Beaumont, TX 77705",
+  paragraphs: [
+    "Reverie & Ember takes place at Beaumont Botanical Gardens, about five minutes from Interstate 10. Guests traveling from Houston, Louisiana, and surrounding communities can use the venue address to plan the drive.",
+    "Hotel partners, group rates, and reservation deadlines will be posted here when those offers are confirmed. Unconfirmed hotel packages are not listed.",
+  ],
+  mapsUrl:
+    "https://www.google.com/maps/search/?api=1&query=Beaumont+Botanical+Gardens+6088+Babe+Zaharias+Dr+Beaumont+TX+77705",
+  mapsLabel: "Open venue map",
+};
+
+export const faqPage = {
+  path: "/faq",
+  navLabel: "FAQ",
+  title: "FAQ | Reverie & Ember",
+  description:
+    "Practical questions about Reverie & Ember: tickets, the day, travel, food, dress, parking, accessibility, and photography.",
+  heading: "Questions before you reserve",
+  intro:
+    "Essential details are here. Where a plan is still being confirmed, the answer says so. Ticket holders will receive final event details by email.",
+  items: [
+    {
+      q: "What is Reverie & Ember?",
+      a: "Reverie & Ember is a wedding and event experience presented by Timeless Consortium at Beaumont Botanical Gardens. Guests move through tablescape installations, conversations with the Makers, and a runway of bridal fashion and eveningwear.",
+    },
+    {
+      q: "When and where does it take place?",
+      a: "Saturday, March 20, 2027, at Beaumont Botanical Gardens, 6088 Babe Zaharias Dr, Beaumont, TX 77705. The published itinerary begins at 1:00 PM. The official ending time will be confirmed to ticket holders.",
+    },
+    {
+      q: "Who is it for? Do I need to be planning a wedding?",
+      a: "No. The day is for engaged couples, event planners, fashion enthusiasts, creative professionals, people planning milestone celebrations, and anyone who appreciates design and a well-made gathering.",
+    },
+    {
+      q: "What is the difference between General Admission and VIP?",
+      a: "Both tickets include access to the showcase, tablescape installations, meeting the Makers, and the runway presentation. Culinary bites are pending confirmation for both. Additional VIP offerings — chef tasting, gift bag, and giveaways — are proposed and not guaranteed until confirmed.",
+    },
+    {
+      q: "Will food be served?",
+      a: "Culinary bites are pending confirmation. A VIP chef tasting is proposed and is not yet confirmed. Final food details will be communicated to ticket holders.",
+    },
+    {
+      q: "What should I wear?",
+      a: "Dress guidance will be shared with ticket holders. The day includes bridal fashion and eveningwear, and guests are invited to dress for an afternoon celebration.",
+    },
+    {
+      q: "Where do I park?",
+      a: "Event parking details will be communicated to ticket holders. The venue is Beaumont Botanical Gardens, 6088 Babe Zaharias Dr, Beaumont, TX 77705.",
+    },
+    {
+      q: "Is the event accessible?",
+      a: "Beaumont Botanical Gardens publicly lists accessible parking, an accessible entrance, and accessible restrooms. Event-day accessibility details for Reverie & Ember will be confirmed to ticket holders. If you need a specific accommodation, note it when you purchase or reply to your ticket email.",
+    },
+    {
+      q: "How long is the event?",
+      a: "Arrival begins at 1:00 PM. Times on the itinerary are approximate. The official ending time has not been published yet and will be confirmed to ticket holders.",
+    },
+    {
+      q: "What are the ticket policies?",
+      a: "Ticket terms and the refund policy are shown at checkout before payment. Applicable sales tax is included in the advertised ticket price. No additional sales tax or processing fees are added.",
+    },
+    {
+      q: "Can I take photographs?",
+      a: "Photography guidance will be shared with ticket holders. Please plan on being present in the room; final camera rules will be confirmed with the event details.",
+    },
+    {
+      q: "I am traveling from Houston, Louisiana, or another city. What should I know?",
+      a: "Use the venue address to plan the drive into Beaumont. Hotel partners and group rates will appear under Plan Your Stay when those offers are confirmed.",
     },
   ],
 };
@@ -205,22 +308,22 @@ export const images: {
     height: 1024,
   },
   arrival: {
-    src: "/images/arrival.jpg",
-    alt: "Guests in eveningwear arriving together at dusk between oxblood curtains, with candlelight along a garden path.",
-    width: 411,
-    height: 548,
+    src: "/images/namibia/parasol-sunset-wide.jpg",
+    alt: "A model in a white organza robe smiles beneath a raised paper parasol at sunset, with a cellist playing behind her. From the Namibia editorial.",
+    width: 1024,
+    height: 681,
   },
   evening: {
     src: "/images/evening-bridal.jpg",
-    alt: "A bride in a flowing white gown and sheer veil holds a paper parasol on a hilltop deck at sunset.",
+    alt: "A bride in a flowing white gown and sheer veil holds a paper parasol on a hilltop deck at sunset. From the Namibia editorial.",
     width: 819,
     height: 1024,
   },
   tablescape: {
-    src: "/images/tablescape.jpg",
-    alt: "Guests at a candlelit table beneath a tall sculptural arrangement of white and burgundy florals, with a bride in view beyond the room.",
-    width: 396,
-    height: 304,
+    src: "/images/the-invite-tablescape.jpg",
+    alt: "A candlelit place setting with gold flatware, ivory napkins topped with burgundy orchids, and a gold vase of burgundy and white flowers.",
+    width: 1024,
+    height: 819,
   },
   runway: {
     src: "",
@@ -255,7 +358,7 @@ export const featuredExperience = {
   name: "Reverie & Ember",
   tagline: "For the lovers and the elegant partygoers.",
   summary:
-    "An evening of wedding and event design, candlelit tablescapes, and a runway of bridal fashion and eveningwear at Beaumont Botanical Gardens.",
+    "A wedding and event experience of candlelit tablescapes, Makers, and a runway of bridal fashion and eveningwear at Beaumont Botanical Gardens.",
   meta: "Saturday, March 20, 2027 · Beaumont, Texas",
   button: "Explore Reverie & Ember",
   href: "/reverie-and-ember",
@@ -405,7 +508,7 @@ export const pages = {
   home: {
     title: "Reverie & Ember | Timeless Consortium",
     description:
-      "Timeless Consortium presents Reverie & Ember, a wedding and event experience in Beaumont, Texas, on Saturday, March 20, 2027.",
+      "Reverie & Ember is a wedding and event experience at Beaumont Botanical Gardens in Beaumont, Texas, on Saturday, March 20, 2027. Reserve your place.",
   },
   event: {
     title: "Reverie & Ember | Wedding and event experience in Beaumont, Texas",
@@ -413,14 +516,19 @@ export const pages = {
       "Reverie & Ember is a wedding and event experience in Beaumont, Texas, at Beaumont Botanical Gardens on Saturday, March 20, 2027.",
   },
   evening: {
-    title: "The Evening | Reverie & Ember itinerary",
+    title: "The Day | Reverie & Ember itinerary",
     description:
-      "The guest itinerary for Reverie & Ember at Beaumont Botanical Gardens — arrival, the candlelit room, and the runway after dark.",
+      "The guest itinerary for Reverie & Ember at Beaumont Botanical Gardens — arrival, the grand reveal, the runway, and the VIP experience.",
   },
   vendor: {
     title: "The Makers of Reverie & Ember | Timeless Consortium",
     description:
       "Meet the businesses and creatives behind the florals, fashion, food, and design of Reverie & Ember.",
+  },
+  faq: {
+    title: "FAQ | Reverie & Ember",
+    description:
+      "Practical questions about Reverie & Ember: tickets, the day, travel, food, dress, parking, accessibility, and photography.",
   },
   vendorRequest: {
     title: "Apply to Exhibit | Timeless Consortium",
@@ -505,10 +613,10 @@ export const leadDecorPartner = {
 export const vendor = {
   navLabel: "The Makers",
   title: "The Makers",
-  intro: "Meet the businesses and creatives behind the florals, fashion, food, and design of the evening.",
+  intro: "Meet the businesses and creatives behind the florals, fashion, food, and design of Reverie & Ember.",
   deadline: "February 16, 2027",
   paragraphs: [
-    "Reverie & Ember brings wedding and event design, eveningwear, candlelit tablescapes, and the runway after dark into one evening at Beaumont Botanical Gardens. If your work belongs in that room, this is where to say so.",
+    "Reverie & Ember brings wedding and event design, eveningwear, candlelit tablescapes, and the runway into one afternoon at Beaumont Botanical Gardens. Each confirmed Maker will have a profile with the business, specialty, portfolio, biography, and website.",
   ],
   sponsorNote: "For Sponsorship inquiries go to",
   requestPath: "/vendor-hub/request",
@@ -521,7 +629,10 @@ export const vendor = {
   selectedTitle: "Meet the Makers",
   previewTitle: "Preview the Vendor Directory",
   previewNote: "Sample profiles for layout preview.",
-  selectedEmpty: "The maker lineup will be announced here",
+  selectedEmpty: "Confirmed Makers will be announced here, each with a dedicated profile.",
+  profileBack: "Back to The Makers",
+  profilePortfolio: "View portfolio",
+  profileWebsite: "Visit website",
   placeholderEyebrow: "The Makers",
   placeholderLine1: "A place for",
   placeholderLine2: "your brand.",
@@ -563,5 +674,5 @@ export const publicCopy = {
   ticketsPending:
     "Ticket-release notifications for Reverie & Ember will open here when signup is connected.",
   hotelPending:
-    "A hotel partner for guests of the evening will be confirmed here, including the group rate and the reservation deadline.",
+    "A hotel partner, group rate, and reservation deadline will be posted here when those offers are confirmed.",
 };

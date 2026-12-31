@@ -1139,10 +1139,17 @@ export async function listPublishedVendors(): Promise<DirectoryProfile[]> {
           item.publicSummary.trim() ||
           item.description.trim() ||
           item.contribution,
+        biography: item.description.trim() || item.publicSummary.trim() || item.contribution,
         portfolio,
+        website: portfolio,
         logoUrl: logo,
       };
     });
+}
+
+export async function getDirectoryProfile(id: string) {
+  const directory = await listDirectoryProfiles();
+  return directory.profiles.find((profile) => profile.id === id) ?? null;
 }
 
 export async function listDirectoryProfiles(): Promise<{

@@ -5,7 +5,7 @@ import HomeMusic from "../components/HomeMusic.astro";
 import HotelStay from "../components/HotelStay.astro";
 import LeadDecorPartner from "../components/LeadDecorPartner.astro";
 import TicketCta from "../components/TicketCta.astro";
-import { eveningPage, event, images, pages, tickets } from "../config/site";
+import { eveningPage, event, faqPage, images, pages, tickets, vendor } from "../config/site";
 import { FUNNEL_PREVIEW } from "../lib/ticketing/catalog.mjs";
 
 const heroScenes = [
@@ -49,12 +49,13 @@ const pad = (value: number) => String(value).padStart(2, "0");
         <h1>{event.name}</h1>
         <p class="kicker">A wedding and event experience</p>
         <p class="date-line">{event.dateLabel}</p>
+        <p class="place">{event.placeLine}</p>
+        <p class="home-audience">For couples, planners, fashion lovers, and anyone planning a celebration worth dressing for.</p>
         {
-          !placeRevealed && (
-            <p class="launch-release">Tickets and the location will be released New Year’s 2027.</p>
+          !placeRevealed && !FUNNEL_PREVIEW && (
+            <p class="launch-release">Tickets open New Year’s 2027.</p>
           )
         }
-        <p class="place" data-place-reveal hidden={!placeRevealed}>{event.placeLine}</p>
         <HomeMusic />
         <div class="launch-row">
           {
@@ -90,35 +91,37 @@ const pad = (value: number) => String(value).padStart(2, "0");
 
     <div class="column">
       <section id="evening" class="evening">
-        {
-          images.runway.src && (
-            <figure class="frame">
-              <img
-                src={images.runway.src}
-                alt={images.runway.alt}
-                width={images.runway.width}
-                height={images.runway.height}
-                loading="lazy"
-                decoding="async"
-              />
-            </figure>
-          )
-        }
+        <figure class="frame">
+          <img
+            src={images.tablescape.src}
+            alt={images.tablescape.alt}
+            width={images.tablescape.width}
+            height={images.tablescape.height}
+            loading="lazy"
+            decoding="async"
+          />
+        </figure>
         <div class="evening-copy">
-          <h2>{eveningPage.homeTeaserTitle}</h2>
+          <h2>Why attend</h2>
           <hr class="rule" />
           <p>
-            Candlelit tablescapes, wedding and event design, and a runway of bridal fashion and
-            eveningwear.
+            Spend the afternoon with tablescape installations, the Makers behind the work, and a
+            runway of bridal fashion and eveningwear.
           </p>
           <p>
-            <a class="text-link" href={eveningPage.path}>Explore the Evening</a>
+            <a class="text-link" href={eveningPage.path}>{eveningPage.homeTeaserLink}</a>
+          </p>
+          <p>
+            <a class="text-link" href="/vendor-hub">{vendor.navLabel}</a>
+          </p>
+          <p>
+            <a class="text-link" href={faqPage.path}>Practical questions</a>
           </p>
         </div>
       </section>
       <Closing
-        heading="Join the List"
-        supporting="Receive the ticket announcement and a first look at the evening."
+        heading="Reserve your place."
+        supporting="Tickets include the showcase. Compare General Admission and VIP before you purchase."
         submitLabel="Notify Me"
         showEyebrow={false}
       />

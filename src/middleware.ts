@@ -38,7 +38,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (process.env.VERCEL_ENV === "preview" || /^\/staff(?:\/|$)/.test(path)) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
-  const camera = path === "/staff/tickets/check-in" ? "camera=(self)" : "camera=()";
+  const camera = path === "/staff/tickets/check-in" || path === "/staff/tickets/check-in/scan" ? "camera=(self)" : "camera=()";
   response.headers.set("Permissions-Policy", `${camera}, microphone=(), geolocation=()`);
   return response;
 });

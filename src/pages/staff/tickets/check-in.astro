@@ -44,6 +44,19 @@ const guests = (report?.orders ?? [])
             <div class="tk-actions" style="margin-top:0.75rem">
               <button class="button tk-primary" type="button" data-scan>Start camera</button>
             </div>
+            <form class="form tk-phone-link" data-phone-link hidden>
+              <p>This computer will send a camera link to a phone. Open the link, allow the camera, and scan the guest QR code.</p>
+              <div class="field">
+                <label for="scan-phone">Phone number</label>
+                <input id="scan-phone" name="phone" type="tel" autocomplete="tel" maxlength="30" required />
+              </div>
+              <button class="button tk-primary" type="submit">Send scanner link</button>
+            </form>
+            <p class="tk-link-status" data-link-status hidden></p>
+            <p data-link-fallback hidden>
+              <a data-scan-url href="#"></a>
+              · <a data-sms-compose href="#">Open Messages</a>
+            </p>
             <video playsinline muted hidden aria-label="Camera preview"></video>
             <form class="form tk-inline" data-manual>
               <div class="field"><label for="code">Ticket code</label><input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required /></div>
@@ -158,6 +171,15 @@ const guests = (report?.orders ?? [])
     });
   });
 
+  const phoneLink = document.querySelector<HTMLFormElement>("[data-phone-link]");
+  const linkStatus = document.querySelector<HTMLElement>("[data-link-status]");
+  const linkFallback = document.querySelector<HTMLElement>("[data-link-fallback]");
+  const scanUrl = document.querySelector<HTMLAnchorElement>("[data-scan-url]");
+  const smsCompose = document.querySelector<HTMLAnchorElement>("[data-sms-compose]");
+  const handheld = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+    || (window.matchMedia("(pointer: coarse)").matches && navigator.maxTouchPoints > 1);
+  let sessionId = "";
+  let lastSeen = "";
   let stream: MediaStream | null = null;
   function stop() {
     stream?.getTracks().forEach((track) => track.stop());
@@ -165,12 +187,80 @@ const guests = (report?.orders ?? [])
     if (video) video.hidden = true;
     if (scan) scan.textContent = "Start camera";
   }
+  async function pollSession() {
+    if (!sessionId) return;
+    try {
+      const response = await fetch(`/api/staff-checkin-link?event=reverie-and-ember&id=${encodeURIComponent(sessionId)}`);
+      const data = await response.json();
+      const stamp = data.last_at ?? "";
+      if (data.ok && data.last_result && stamp !== lastSeen) {
+        lastSeen = stamp;
+        const scanResult = data.last_result;
+        const ok = scanResult.result === "checked_in";
+        show(
+          ok,
+          titles[scanResult.result] ?? "Ticket not recognized",
+          scanResult.guest ? `${scanResult.guest}${scanResult.organization ? ` · ${scanResult.organization}` : ""}` : "The phone scanned a ticket.",
+          scanResult.guest ? `${categoryLabel(scanResult.category)} · Ticket ${scanResult.position} of ${scanResult.quantity} · ${scanResult.reference}` : "",
+        );
+        if (ok && count) count.textContent = String(Number(count.textContent) + 1);
+        if ((ok || scanResult.result === "duplicate") && scanResult.code) {
+          const button = [...document.querySelectorAll<HTMLElement>("[data-admit]")].find((item) => item.dataset.admit === scanResult.code);
+          if (button) {
+            const mark = document.createElement("span");
+            mark.className = "tk-ok";
+            mark.textContent = "Checked in";
+            button.replaceWith(mark);
+          }
+        }
+      }
+    } catch {
+      /* Keep waiting for the phone scanner. */
+    }
+    window.setTimeout(pollSession, 1500);
+  }
+  phoneLink?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const phone = phoneLink.querySelector("input")?.value ?? "";
+    const response = await fetch("/api/staff-checkin-link?event=reverie-and-ember", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ phone }),
+    });
+    const data = await response.json();
+    if (!data.ok) return show(false, "Could not send the scanner link", data.message ?? "Try again.");
+    sessionId = data.id;
+    lastSeen = "";
+    if (linkStatus) {
+      linkStatus.hidden = false;
+      linkStatus.textContent = data.sent
+        ? `Scanner link sent to the phone ending in ${data.phoneLast4}.`
+        : `Automatic texting is not connected. Open the link on the phone ending in ${data.phoneLast4}, or send it from Messages.`;
+    }
+    if (linkFallback && scanUrl && smsCompose) {
+      linkFallback.hidden = Boolean(data.sent);
+      scanUrl.href = data.link;
+      scanUrl.textContent = "Open scanner link";
+      smsCompose.href = data.compose;
+    }
+    show(true, data.sent ? "Waiting for the phone scan" : "Scanner link ready", "When the phone scans a ticket, this desk turns green for entry.");
+    pollSession();
+  });
   scan?.addEventListener("click", async () => {
+    if (!handheld) {
+      if (phoneLink) phoneLink.hidden = false;
+      phoneLink?.querySelector("input")?.focus();
+      return;
+    }
     if (stream) return stop();
     if (!video) return;
     try {
+      const permission = await navigator.permissions?.query?.({ name: "camera" as PermissionName }).catch(() => null);
+      if (permission?.state === "denied") {
+        return show(false, "Camera permission needed", "Allow camera access on this phone, then tap Start camera.");
+      }
       const { default: jsQR } = await import("jsqr");
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
       video.srcObject = stream;
       video.hidden = false;
       await video.play();

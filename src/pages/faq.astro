@@ -1,0 +1,32 @@
+---
+import Base from "../layouts/Base.astro";
+import TicketCta from "../components/TicketCta.astro";
+import { faqPage } from "../config/site";
+---
+
+<Base title={faqPage.title} description={faqPage.description} path={faqPage.path}>
+  <header class="page-mast">
+    <div class="page-mast-inner">
+      <p class="eyebrow">Reverie & Ember</p>
+      <h1>{faqPage.heading}</h1>
+      <p class="tagline">{faqPage.intro}</p>
+    </div>
+  </header>
+  <div class="page-body">
+    <div class="page-body-inner">
+      <div class="faq-list">
+        {
+          faqPage.items.map((item) => (
+            <details class="faq-item">
+              <summary>{item.q}</summary>
+              <p>{item.a}</p>
+            </details>
+          ))
+        }
+      </div>
+      <p class="faq-cta">
+        <TicketCta />
+      </p>
+    </div>
+  </div>
+</Base>

@@ -78,7 +78,7 @@ const meta = pageMetadata({
           if (data.open) {
             links.forEach((link) => {
               link.href = "/tickets";
-              link.textContent = "Get Tickets";
+              link.textContent = "Reserve Your Place";
             });
             document.querySelectorAll<HTMLTemplateElement>("template[data-ticket-after]").forEach((after) => {
               after.parentElement?.querySelectorAll("h2, .ticket-signup-copy, [data-ticket-signup]").forEach((node) => node.remove());
@@ -157,6 +157,7 @@ const meta = pageMetadata({
           "main .itinerary-note",
           "main .itinerary-item",
           "main .itinerary-figure",
+          "main .itinerary-vip",
           "main .itinerary-cta",
           "main .concepts li",
           "main .recap",

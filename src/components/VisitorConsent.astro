@@ -4,7 +4,7 @@
   </button>
   <aside class="visitor-choice" id="visitor-choice" aria-labelledby="visitor-choice-title" hidden>
     <h2 id="visitor-choice-title" tabindex="-1">Your cookie choices</h2>
-    <p>Necessary cookies support site features and remember your choice. Optional analytics measures visits, active time, referrals and approximate regions. A random browser cookie lasts up to 90 days to distinguish new and returning visits. We don’t store your IP address for analytics or connect visits to purchases or contact records.</p>
+    <p>Necessary cookies support site features and remember your choice. Optional analytics measures visits, active time, referrals and approximate regions only after you choose Accept All. A random browser cookie lasts up to 90 days to distinguish new and returning visits. We don’t store your IP address for analytics or connect visits to purchases or contact records.</p>
     <p data-visitor-gpc hidden>Your browser’s Global Privacy Control is on. Optional analytics is off.</p>
     <div class="visitor-actions">
       <button type="button" data-visitor-allow>Accept All</button>
@@ -12,7 +12,7 @@
       <button type="button" data-visitor-customize aria-controls="visitor-custom" aria-expanded="false">Customize Preferences</button>
     </div>
     <div id="visitor-custom" hidden>
-      <p>Necessary cookies are always on. You can change this choice later through Cookie preferences.</p>
+      <p>Necessary cookies are always on. Optional analytics stays off until you choose Accept All. You can withdraw later through Cookie preferences.</p>
       <label><input type="checkbox" data-visitor-analytics /> Allow optional analytics</label>
       <button type="button" data-visitor-save>Save Preferences</button>
     </div>
@@ -170,7 +170,19 @@
         (gpc ? save : analytics).focus();
       }
     });
-    save.addEventListener("click", () => choose(!gpc && analytics.checked ? "allow" : "deny"));
+    save.addEventListener("click", () => {
+      if (!gpc && analytics.checked) {
+        if (optedIn()) {
+          open(false, true);
+          status.textContent = "Analytics preference saved.";
+          return;
+        }
+        status.textContent = "Optional analytics stays off until you choose Accept All.";
+        allow.focus();
+        return;
+      }
+      choose("deny");
+    });
     panel.addEventListener("keydown", (event) => {
       if (event.key === "Escape") open(false, true);
     });

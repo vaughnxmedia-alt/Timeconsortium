@@ -46,7 +46,7 @@ The existing Square ticketing engine, mail delivery, staff sign-in, vendor and p
 
 - **IMPLEMENTED AND TESTED** — Environment-scoped, owner-only privacy request and retention workflow. Status transitions reject stale state; mutations and append-only audit entries commit together. SQL tests verify cross-environment and public-role denial. Operational staff, legacy login, event registry and event approvals remain authoritative.
 - **PARTIALLY IMPLEMENTED** — The audit view includes supported HQ and ticketing activity, not every sensitive action. Retention schedules are recorded but are not an execution log; privacy requests require staff to carry out any approved action independently. Custom roles, per-event assignments and unified public privacy-request intake are not available.
-- **IMPLEMENTED AND TESTED** — Website consent panel provides Accept All, Reject Nonessential, and Customize Preferences. The measurement API requires consent and excludes Global Privacy Control requests. Cookie preference is separate from permission to market to a contact.
+- **IMPLEMENTED AND TESTED** — Website consent panel provides Accept All, Reject Nonessential, and Customize Preferences. Optional analytics stays off until Accept All. The measurement API requires that consent cookie and excludes Global Privacy Control requests. Cookie preference is separate from permission to market to a contact.
 - **NEEDS CONFIGURATION** — Isolated hosted Supabase for Preview, owner bootstrap using an authorized test identity, and provider credentials appropriate to that environment. No live staff passwords or sessions are copied.
 
 ## Rollout and verification

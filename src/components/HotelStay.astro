@@ -1,4 +1,5 @@
 ---
+import { travelPage } from "../config/site";
 import { hotelView } from "../lib/presentation";
 
 interface Props {
@@ -9,6 +10,7 @@ const { layout = "card" } = Astro.props;
 const stay = hotelView();
 const photoWidth = stay.photoWidth || undefined;
 const photoHeight = stay.photoHeight || undefined;
+const showHotelOffer = Boolean(stay.name || stay.photo || stay.groupRate || stay.bookingUrl);
 ---
 
 <section
@@ -30,26 +32,40 @@ const photoHeight = stay.photoHeight || undefined;
     )
   }
   <div class="stay-copy">
-    <p class="eyebrow">Hotel partner</p>
-    <h2>Plan Your Stay</h2>
+    <p class="eyebrow">{travelPage.eyebrow}</p>
+    <h2>{travelPage.heading}</h2>
     <hr class="rule" />
-    {stay.name && <p class="hotel-name">{stay.name}</p>}
-    {stay.groupRate && <p>Group rate: {stay.groupRate}</p>}
-    {stay.reservationDeadline && <p>Reservation deadline: {stay.reservationDeadline}</p>}
-    {stay.note && <p>{stay.note}</p>}
-    {stay.summary && <p>{stay.summary}</p>}
+    <p class="hotel-name">{travelPage.address}</p>
+    {travelPage.paragraphs.map((paragraph) => <p>{paragraph}</p>)}
+    <p>
+      <a class="text-link" href={travelPage.mapsUrl} target="_blank" rel="noopener noreferrer">
+        {travelPage.mapsLabel}
+      </a>
+    </p>
     {
-      stay.bookingUrl && (
-        <a class="button" href={stay.bookingUrl}>
-          View Hotel Details
-        </a>
-      )
-    }
-    {
-      stay.showPlaceholderButton && (
-        <button class="button" type="button" aria-disabled="true">
-          View Hotel Details
-        </button>
+      showHotelOffer && (
+        <>
+          <p class="eyebrow">Hotel partner</p>
+          {stay.name && <p class="hotel-name">{stay.name}</p>}
+          {stay.groupRate && <p>Group rate: {stay.groupRate}</p>}
+          {stay.reservationDeadline && <p>Reservation deadline: {stay.reservationDeadline}</p>}
+          {stay.note && <p>{stay.note}</p>}
+          {stay.summary && <p>{stay.summary}</p>}
+          {
+            stay.bookingUrl && (
+              <a class="button" href={stay.bookingUrl}>
+                View Hotel Details
+              </a>
+            )
+          }
+          {
+            stay.showPlaceholderButton && (
+              <button class="button" type="button" aria-disabled="true">
+                View Hotel Details
+              </button>
+            )
+          }
+        </>
       )
     }
     {stay.preview && <p class="preview-note">{stay.previewNote}</p>}

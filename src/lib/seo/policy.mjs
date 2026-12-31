@@ -9,6 +9,7 @@ export const PUBLIC_PAGES = [
   { path: "/about", label: "About", event: null },
   { path: "/discover/namibia-editorial", label: "Namibia Editorial", event: null },
   { path: "/reverie-and-ember", label: "Reverie & Ember", event: EVENT_SLUG },
+  { path: "/faq", label: "FAQ", event: EVENT_SLUG },
   { path: "/vendor-hub", label: "The Makers", event: EVENT_SLUG },
   { path: "/vendor-hub/request", label: "Apply to Exhibit", event: EVENT_SLUG },
   { path: "/partner-with-us", label: "Partner With Us", event: EVENT_SLUG },

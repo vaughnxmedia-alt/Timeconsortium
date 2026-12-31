@@ -1,8 +1,6 @@
 import {
   contacts,
   hotel,
-  hotelPreview,
-  publicCopy,
   ticketSignup,
   tickets,
 } from "../config/site";
@@ -35,11 +33,11 @@ export const sandboxTicketing =
 
 export function ticketView(path = "/"): TicketView {
   if ((sandboxTicketing || FUNNEL_PREVIEW) && tickets.phase === "updates") {
-    return { mode: "link", href: "/tickets", label: "Get Tickets" };
+    return { mode: "link", href: "/tickets", label: "Reserve Your Place" };
   }
 
   if (tickets.phase === "sales" && isHttp(tickets.checkoutUrl)) {
-    return { mode: "link", href: clean(tickets.checkoutUrl), label: "Get Tickets" };
+    return { mode: "link", href: clean(tickets.checkoutUrl), label: "Reserve Your Place" };
   }
 
   if (tickets.phase === "updates") {
@@ -54,10 +52,10 @@ export function ticketView(path = "/"): TicketView {
 
   return {
     mode: "pending",
-    label: "Get Tickets",
+    label: "Reserve Your Place",
     message: "Ticket checkout will be linked here when it is ready.",
     previewNote:
-      "Preview: this control is inactive and is left off the public page. It does not submit or confirm anything. Set tickets.phase to “sales” and add tickets.checkoutUrl for Get Tickets.",
+      "Preview: this control is inactive and is left off the public page. It does not submit or confirm anything. Set tickets.phase to “sales” and add tickets.checkoutUrl for Reserve Your Place.",
   };
 }
 
@@ -101,20 +99,19 @@ export function hotelView(): HotelView {
   if (isPreview) {
     return {
       preview: true,
-      name: clean(hotel.name) || hotelPreview.name,
-      photo: clean(hotel.photo) || hotelPreview.photo,
-      photoAlt: clean(hotel.photoAlt) || hotelPreview.photoAlt,
-      photoWidth: hotel.photoWidth || hotelPreview.photoWidth,
-      photoHeight: hotel.photoHeight || hotelPreview.photoHeight,
-      groupRate: clean(hotel.groupRate) || hotelPreview.groupRate,
-      reservationDeadline:
-        clean(hotel.reservationDeadline) || hotelPreview.reservationDeadline,
-      bookingUrl,
+      name: "",
+      photo: "",
+      photoAlt: "",
+      photoWidth: 0,
+      photoHeight: 0,
+      groupRate: "",
+      reservationDeadline: "",
+      bookingUrl: "",
       note: "",
       summary: "",
-      showPlaceholderButton: bookingUrl === "",
+      showPlaceholderButton: false,
       previewNote:
-        "Preview only. The public page shows the hotel name, photo, group rate, and reservation deadline after hotel.confirmed is true. View Hotel Details appears only when hotel.bookingUrl is a real link.",
+        "Preview only. Unconfirmed hotel offers stay hidden until hotel.confirmed is true.",
     };
   }
 
@@ -129,7 +126,7 @@ export function hotelView(): HotelView {
     reservationDeadline: "",
     bookingUrl: "",
     note: "",
-    summary: publicCopy.hotelPending,
+    summary: "",
     showPlaceholderButton: false,
     previewNote: "",
   };
