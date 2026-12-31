@@ -33,11 +33,11 @@ export const sandboxTicketing =
 
 export function ticketView(path = "/"): TicketView {
   if ((sandboxTicketing || FUNNEL_PREVIEW) && tickets.phase === "updates") {
-    return { mode: "link", href: "/tickets", label: "Reserve Your Place" };
+    return { mode: "link", href: "/tickets", label: "Reserve Seat" };
   }
 
   if (tickets.phase === "sales" && isHttp(tickets.checkoutUrl)) {
-    return { mode: "link", href: clean(tickets.checkoutUrl), label: "Reserve Your Place" };
+    return { mode: "link", href: clean(tickets.checkoutUrl), label: "Reserve Seat" };
   }
 
   if (tickets.phase === "updates") {
@@ -52,10 +52,10 @@ export function ticketView(path = "/"): TicketView {
 
   return {
     mode: "pending",
-    label: "Reserve Your Place",
+    label: "Reserve Seat",
     message: "Ticket checkout will be linked here when it is ready.",
     previewNote:
-      "Preview: this control is inactive and is left off the public page. It does not submit or confirm anything. Set tickets.phase to “sales” and add tickets.checkoutUrl for Reserve Your Place.",
+      "Preview: this control is inactive and is left off the public page. It does not submit or confirm anything. Set tickets.phase to “sales” and add tickets.checkoutUrl for Reserve Seat.",
   };
 }
 

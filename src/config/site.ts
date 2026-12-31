@@ -6,7 +6,7 @@
  * - phase "updates": buttons say “Join the List” and open the ticket-release
  *   signup form. RESEND_API_KEY, RESEND_FROM_WELCOME, and RESEND_FROM_OFFICE
  *   must be set; success shows only after Resend accepts the signup email.
- * - Once online sales open at launchAt, buttons switch to “Reserve Your Place” and
+ * - Once online sales open at launchAt, buttons switch to “Reserve Seat” and
  *   link to /tickets. Checkout pages keep straightforward purchase language. Sales open only after the owner approves the settings in
  *   /staff/tickets and TICKETS_SALES_APPROVED=true is set in Vercel.
  * - Prices and inventory live in src/lib/ticketing/catalog.mjs.
@@ -163,7 +163,7 @@ export const eveningPage = {
     "Arrival, the grand reveal, and the runway — see how the day unfolds.",
   homeTeaserLink: "View The Day",
   ctaLead: "Some invitations change everything.",
-  ctaLabel: "Reserve Your Place",
+  ctaLabel: "Reserve Seat",
   itinerary: [
     {
       time: "1:00 PM",
